@@ -1,22 +1,15 @@
 <p align="right"><a href="README_zh.md">中文</a> · <a href="README.ja.md">日本語</a></p>
 
-<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/icon-dark.svg"><img src="assets/readme/icon-light.svg" width="96" height="96" alt="Git Note History icon"></picture></p>
-
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/hero-dark.svg">
-  <img src="assets/readme/hero-light.svg" width="100%" alt="Git Note History: find the sentence you deleted, see which commit removed it, and take back only that part.">
+  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/hero-dark.png">
+  <img src="assets/readme/hero-light.png" width="100%" alt="Git Note History: stacked pages; the top one is the history sidebar showing when a deleted sentence first appeared and which commit deleted it.">
 </picture>
 
 <p align="center"><a href="https://community.obsidian.md/plugins/git-note-history"><b>Install from Obsidian</b></a> · <a href="https://rexxall.github.io/git-note-history/">See how it works</a></p>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/demo-dark.gif">
-  <img src="assets/readme/demo-light.gif" width="100%" alt="Typing “one afternoon empty” into the history sidebar of a note. The content trail shows when the sentence first appeared and which commit deleted it, then that commit opens next to the current note with the removed lines in red.">
-</picture>
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/cards-dark.svg">
-  <img src="assets/readme/cards-light.svg" width="100%" alt="Search the past: find what you deleted, and when. Compare any two: side by side, or heading by heading. Take back one part: preview first, undo any time.">
+  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/demo-dark.svg">
+  <img src="assets/readme/demo-light.svg" width="100%" alt="Three steps in Git Note History: searching past content finds when a sentence appeared and was deleted; the commit that cut it opens next to the version before; a safe restore lists every change before writing.">
 </picture>
 
 ## Start in three steps
