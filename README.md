@@ -9,7 +9,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/readme/demo-dark.svg">
-  <img src="assets/readme/demo-light.svg" width="100%" alt="Three steps in Git Note History: searching past content finds when a sentence appeared and was deleted; the commit that cut it opens next to the version before; a safe restore lists every change before writing.">
+  <img src="assets/readme/demo-light.svg" width="100%" alt="Three steps in Git Note History: a search for a deleted sentence shows when it appeared and which commit removed it; the commit that removed it, with the sentence in red; a safe restore that lists the change before anything is written.">
 </picture>
 
 ## Start in three steps
