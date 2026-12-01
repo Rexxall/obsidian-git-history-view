@@ -157,7 +157,7 @@ export class GitNoteHistorySettingTab extends PluginSettingTab {
         type: "group",
         heading: tr("实验功能", "Lab tools"),
         items: [
-          this.toggle("showLabTools", tr("显示实验功能", "Show lab tools"), tr("打开后，命令面板、右键菜单和侧栏“更多”里会多出复查收件箱、工作事件、知识边界追踪、来源镜头、版本批注、历史健康、知识图谱时间机和历史沙盒。关闭时只保留时间线、对比、恢复和冲突解决。", "Adds the review inbox, work events, change tracing, provenance lens, version annotations, history health, knowledge graph playback and historical sandboxes to the command palette, file menu and sidebar. When off, only the timeline, compare, restore and conflict resolver are shown. Lab views are in Chinese.")),
+          this.toggle("showLabTools", tr("显示实验功能", "Show lab tools"), tr("打开后，命令面板、右键菜单和侧栏“更多”里会多出复查收件箱、工作事件、知识边界追踪、来源镜头、版本批注、历史健康、知识图谱时间机和历史沙盒。关闭时只保留时间线、对比、恢复、恢复篮子和冲突解决。", "Adds the review inbox, work events, change tracing, provenance lens, version annotations, history health, knowledge graph playback and historical sandboxes to the command palette, file menu and sidebar. When off, only the timeline, compare, restore, recovery basket and conflict resolver are shown.")),
           {
             name: tr("复查收件箱排除目录", "Folders excluded from the review inbox"),
             desc: tr("每行一个仓库内的相对目录；backup、插件配置和回收站等内容不会进入收件箱。", "One vault-relative folder per line. Backups, the config folder and the trash never enter the inbox."),

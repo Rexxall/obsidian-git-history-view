@@ -1293,7 +1293,8 @@ export class GitNoteHistoryView extends ItemView {
   ): void {
     if (!this.history) return;
     const menu = new Menu();
-    menu.addItem((item) => item
+    const lab = this.plugin.settings.showLabTools;
+    if (lab) menu.addItem((item) => item
       .setTitle(tr("查看跨文件编辑会话", "View cross-file editing session"))
       .setIcon("git-pull-request-arrow")
       .onClick(() => void this.plugin.openWorkEvent({
@@ -1309,11 +1310,11 @@ export class GitNoteHistoryView extends ItemView {
           )
         }
       })));
-    menu.addItem((item) => item
+    if (lab) menu.addItem((item) => item
       .setTitle(tr("创建只读时间胶囊", "Create read-only time capsule"))
       .setIcon("boxes")
       .onClick(() => this.confirmHistoricalSandbox(group.representative)));
-    menu.addSeparator();
+    if (lab) menu.addSeparator();
     menu.addItem((item) => item
       .setTitle(tr("查看这组变化", "View these changes"))
       .setIcon("git-compare-arrows")
@@ -1345,6 +1346,14 @@ export class GitNoteHistoryView extends ItemView {
         this.render();
       }));
     this.addMilestoneMenuItems(menu, group.representative, state);
+    // A row that is one commit can be linked to directly; a merged row links to its latest commit.
+    if (this.targetFile) {
+      const file = this.targetFile;
+      menu.addItem((item) => item
+        .setTitle(group.commits.length > 1 ? tr("复制最新一次的版本链接", "Copy link to the latest of these") : tr("复制版本链接", "Copy version link"))
+        .setIcon("link")
+        .onClick(() => void this.plugin.copyVersionLink(file, group.representative)));
+    }
     menu.showAtMouseEvent(event);
   }
 
@@ -2200,7 +2209,8 @@ export class GitNoteHistoryView extends ItemView {
   private openCommitMenu(event: MouseEvent, commit: GitCommitVersion, state: FileReviewState): void {
     if (!this.history) return;
     const menu = new Menu();
-    menu.addItem((item) => item
+    const lab = this.plugin.settings.showLabTools;
+    if (lab) menu.addItem((item) => item
       .setTitle(tr("查看本次工作事件", "View this work event"))
       .setIcon("git-pull-request-arrow")
       .onClick(() => void this.plugin.openWorkEvent({
@@ -2213,17 +2223,17 @@ export class GitNoteHistoryView extends ItemView {
           aggregation: "commit"
         }
       })));
-    menu.addItem((item) => item
+    if (lab) menu.addItem((item) => item
       .setTitle(tr("创建只读时间胶囊", "Create read-only time capsule"))
       .setIcon("boxes")
       .onClick(() => this.confirmHistoricalSandbox(commit)));
-    if (this.targetFile) {
+    if (lab && this.targetFile) {
       menu.addItem((item) => item
         .setTitle(tr("批注这个历史版本", "Annotate this version"))
         .setIcon("message-square-plus")
         .onClick(() => void this.plugin.addCommitReviewAnnotation(this.targetFile!, commit)));
     }
-    menu.addSeparator();
+    if (lab) menu.addSeparator();
     menu.addItem((item) => item.setTitle(tr("与当前版本比较", "Compare with current version")).setIcon("git-compare-arrows").onClick(() => void this.openAgainstWorking(commit)));
     this.addPreviousMilestoneCompareItems(menu, commit, state);
     menu.addItem((item) => item.setTitle(state.baselineHash === commit.hash ? tr("取消比较基线", "Clear compare baseline") : tr("设为比较基线", "Set as compare baseline")).setIcon("star").onClick(async () => {

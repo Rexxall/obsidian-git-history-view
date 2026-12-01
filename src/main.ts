@@ -340,10 +340,11 @@ export default class GitNoteHistoryPlugin extends Plugin {
     this.addRibbonIcon("history", tr("打开当前笔记的 Git 历史", "Open Git history of the current note"), () => {
       void this.activateHistoryView(this.app.workspace.getActiveFile());
     });
-    this.addRibbonIcon("list-checks", tr("打开复查收件箱", "Open review inbox"), () => {
-      void this.activateWorkspaceReview();
-    });
     if (this.settings.showLabTools) {
+      // The review inbox is a lab view: with lab tools off it has no ribbon icon or command.
+      this.addRibbonIcon("list-checks", tr("打开复查收件箱", "Open review inbox"), () => {
+        void this.activateWorkspaceReview();
+      });
       this.addRibbonIcon("boxes", tr("打开历史沙盒", "Open historical sandbox"), () => {
         void this.openHistoricalSandboxManager();
       });
@@ -382,7 +383,7 @@ export default class GitNoteHistoryPlugin extends Plugin {
       }
     });
 
-    this.addCommand({
+    this.addLabCommand({
       id: "open-git-workspace-review",
       name: tr("打开复查收件箱", "Open review inbox"),
       callback: () => void this.activateWorkspaceReview()
