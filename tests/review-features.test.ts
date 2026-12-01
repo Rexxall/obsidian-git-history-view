@@ -817,6 +817,17 @@ describe("named version milestones", () => {
 });
 
 describe("partial hunk restore", () => {
+  it("keeps a sentence put back apart from an ending written later", () => {
+    const historical = "I used to plan.\n\nIn Kyoto I planned two things.\n\nThe best plans leave one afternoon empty.\n\nOn Sunday it rained.\n";
+    const current = "I used to plan.\n\nIn Kyoto I planned two things.\n\nOn Sunday it rained.\n\nTwo plans and one spare idea.\n";
+    const targets = buildHunkRestoreTargets(historical, current);
+
+    expect(targets).toHaveLength(2);
+    const putBack = targets.find((target) => target.targetContent.includes("The best plans"));
+    expect(putBack?.targetContent).toBe("I used to plan.\n\nIn Kyoto I planned two things.\n\nThe best plans leave one afternoon empty.\n\nOn Sunday it rained.\n\nTwo plans and one spare idea.\n");
+    expect(putBack?.patch.lines.filter((line) => line.startsWith("-"))).toEqual([]);
+  });
+
   it("restores one separated hunk without reverting another", () => {
     const padding = Array.from({ length: 12 }, (_, index) => `same ${index}`).join("\n");
     const historical = `top\nold first\n${padding}\nold second\nbottom\n`;

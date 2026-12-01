@@ -170,29 +170,33 @@ export function buildHunkRestoreTargets(
   historicalText: string,
   currentText: string
 ): HunkRestoreTarget[] {
-  const reversePatch = structuredPatch(
-    "current",
-    "historical",
-    currentText,
-    historicalText,
-    "",
-    "",
-    { context: 3 }
-  );
+  // Each change is restored on its own. Changes are found paragraph by paragraph first: a plain
+  // line diff can pair blank lines across two unrelated edits ("removed a sentence here, added an
+  // ending there") and turn them into one block, so restoring the sentence would drop the ending.
   const targets: HunkRestoreTarget[] = [];
-  reversePatch.hunks.forEach((hunk, index) => {
-    const targetContent = applyPatch(currentText, { ...reversePatch, hunks: [hunk] });
-    if (targetContent === false) return;
+  for (const targetContent of separateChangeTargets(currentText, historicalText)) {
+    let patch = structuredPatch("current", "historical", currentText, targetContent, "", "", { context: 3 });
+    if (patch.hunks.length === 0) continue;
+    // One change can still show as nearby line hunks; widen the context until they are one block.
+    if (patch.hunks.length > 1) {
+      const lastHunk = patch.hunks[patch.hunks.length - 1]!;
+      const span = lastHunk.oldStart + lastHunk.oldLines - patch.hunks[0]!.oldStart;
+      patch = structuredPatch("current", "historical", currentText, targetContent, "", "", { context: span });
+    }
+    const hunk = patch.hunks[0]!;
+    const lines = hunk.lines;
+    // "Near line N" points at the first changed line, not at the context above it.
+    const leadingContext = lines.findIndex((line) => !line.startsWith(" "));
     targets.push({
-      hunkNumber: index + 1,
-      currentStart: hunk.oldStart,
-      lines: hunk.lines,
+      hunkNumber: targets.length + 1,
+      currentStart: hunk.oldStart + Math.max(0, leadingContext),
+      lines,
       targetContent,
-      currentBlock: hunk.lines
+      currentBlock: lines
         .filter((line) => !line.startsWith("+"))
         .map((line) => line.slice(1))
         .join("\n"),
-      historicalBlock: hunk.lines
+      historicalBlock: lines
         .filter((line) => !line.startsWith("-"))
         .map((line) => line.slice(1))
         .join("\n"),
@@ -201,11 +205,104 @@ export function buildHunkRestoreTargets(
         oldLines: hunk.oldLines,
         newStart: hunk.newStart,
         newLines: hunk.newLines,
-        lines: [...hunk.lines]
+        lines: [...lines]
       }
     });
-  });
+  }
   return targets;
+}
+
+/** The note as it would be with each separate change taken back on its own. */
+function separateChangeTargets(currentText: string, historicalText: string): string[] {
+  const current = paragraphTokens(currentText);
+  const historical = paragraphTokens(historicalText);
+  const changes = diffArrays(current, historical, { comparator: (a, b) => a.trim() === b.trim() });
+  const runs: Array<{ start: number; removed: string[]; added: string[] }> = [];
+  let index = 0;
+  let historicalIndex = 0;
+  let run: { start: number; removed: string[]; added: string[] } | null = null;
+  for (const change of changes) {
+    if (change.added) {
+      run ??= { start: index, removed: [], added: [] };
+      run.added.push(...change.value);
+      historicalIndex += change.value.length;
+      continue;
+    }
+    if (change.removed) {
+      run ??= { start: index, removed: [], added: [] };
+      run.removed.push(...change.value);
+      index += change.value.length;
+      continue;
+    }
+    if (run) runs.push(run);
+    run = null;
+    // Same words, different spacing (blank lines, trailing spaces): still a change of its own.
+    for (let k = 0; k < change.value.length; k++) {
+      const mine = current[index + k]!;
+      const theirs = historical[historicalIndex + k]!;
+      if (mine !== theirs) runs.push({ start: index + k, removed: [mine], added: [theirs] });
+    }
+    index += change.value.length;
+    historicalIndex += change.value.length;
+  }
+  if (run) runs.push(run);
+
+  const targets: string[] = [];
+  for (const { start, removed, added } of runs) {
+    const before = current.slice(0, start).join("");
+    const after = current.slice(start + removed.length).join("");
+    const oldPart = removed.join("");
+    const newPart = added.join("");
+    // A changed paragraph may hold several separate line edits; each stays its own change.
+    const pieces = removed.length && added.length ? splitByLines(oldPart, newPart) : [newPart];
+    for (const piece of pieces) targets.push(joinParagraphs(before, piece, after, currentText));
+  }
+  return targets;
+}
+
+function splitByLines(oldPart: string, newPart: string): string[] {
+  const patch = structuredPatch("old", "new", oldPart, newPart, "", "", { context: 0 });
+  if (patch.hunks.length <= 1) return [newPart];
+  const pieces: string[] = [];
+  for (const hunk of patch.hunks) {
+    const applied = applyPatch(oldPart, { ...patch, hunks: [hunk] });
+    if (applied !== false) pieces.push(applied);
+  }
+  return pieces.length ? pieces : [newPart];
+}
+
+/** Paragraphs with the blank lines after them, so joining them gives the text back exactly. */
+function paragraphTokens(text: string): string[] {
+  const lines = text.split(/(?<=\n)/);
+  const tokens: string[] = [];
+  let token = "";
+  let blankSeen = false;
+  for (const line of lines) {
+    const blank = line.trim() === "";
+    if (!blank && blankSeen && token) {
+      tokens.push(token);
+      token = "";
+    }
+    token += line;
+    blankSeen = blank;
+  }
+  if (token) tokens.push(token);
+  return tokens;
+}
+
+/** Put a restored part between the paragraphs around it, keeping one blank line between them. */
+function joinParagraphs(before: string, middle: string, after: string, currentText: string): string {
+  let head = before;
+  let body = middle;
+  if (head && body && !/\n[ \t]*\n$/.test(head)) head += head.endsWith("\n") ? "\n" : "\n\n";
+  if (body && after && !/\n[ \t]*\n$/.test(body)) body += body.endsWith("\n") ? "\n" : "\n\n";
+  let joined = head + body + after;
+  // Removing the last paragraph leaves the blank line before it: end the note the way it ended.
+  if (!after) {
+    const ending = /\n*$/.exec(currentText)![0].length > 0 ? "\n" : "";
+    joined = joined.replace(/\s+$/, "") + ending;
+  }
+  return joined;
 }
 
 function splitDisplayLines(value: string): string[] {
@@ -345,11 +442,25 @@ function renderHunkActions(
 
     const copyCurrent = actions.createEl("button", { text: tr("复制当前块", "Copy current") });
     copyCurrent.addEventListener("click", () => void navigator.clipboard.writeText(target.currentBlock));
-    const copyHistorical = actions.createEl("button", { text: tr("复制历史块", "Copy past") });
+    const copyHistorical = actions.createEl("button", { text: tr("复制历史块", "Copy old") });
     copyHistorical.addEventListener("click", () => void navigator.clipboard.writeText(target.historicalBlock));
 
-    const preview = card.createEl("pre", { cls: "git-note-history-hunk-preview" });
-    preview.setText(target.lines.join("\n"));
+    // Say in words what restoring this change does, instead of patch signs that read the other way
+    // round from the compare above (there, - is the left version; in a patch, - is the current note).
+    const back = target.lines.filter((line) => line.startsWith("+")).map((line) => line.slice(1));
+    const gone = target.lines.filter((line) => line.startsWith("-")).map((line) => line.slice(1));
+    const shown = (lines: string[]) => lines.filter((line) => line.trim() !== "").join("\n");
+    if (shown(back)) {
+      card.createDiv({ cls: "git-note-history-hunk-label", text: tr("恢复后加回", "Comes back") });
+      card.createEl("pre", { cls: "git-note-history-hunk-preview is-back", text: shown(back) });
+    }
+    if (shown(gone)) {
+      card.createDiv({ cls: "git-note-history-hunk-label", text: tr("恢复后去掉", "Goes away") });
+      card.createEl("pre", { cls: "git-note-history-hunk-preview is-gone", text: shown(gone) });
+    }
+    if (!shown(back) && !shown(gone)) {
+      card.createEl("pre", { cls: "git-note-history-hunk-preview", text: tr("只改了空行", "Only blank lines change") });
+    }
   });
 }
 
