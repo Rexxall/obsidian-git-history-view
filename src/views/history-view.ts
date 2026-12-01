@@ -80,12 +80,12 @@ function dateGroup(value: string): string {
   const days = Math.round((startToday - startTarget) / 86_400_000);
   if (days === 0) return tr("今天", "Today");
   if (days === 1) return tr("昨天", "Yesterday");
-  if (days < 7) return tr("本周", "This week");
+  if (days < 7) return tr("最近 7 天", "Last 7 days");
   if (date.getFullYear() === now.getFullYear() && date.getMonth() === now.getMonth()) return tr("本月", "This month");
   return new Intl.DateTimeFormat(undefined, { year: "numeric", month: "long" }).format(date);
 }
 
-/** A month group as numbers (2026.10), for the serif signature; null for the word groups (Today, This week). */
+/** A month group as numbers (2026.10), for the serif signature; null for the word groups (Today, Last 7 days). */
 function monthNumbers(value: string): string | null {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return null;
