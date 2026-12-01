@@ -181,6 +181,8 @@ export class GitNoteHistoryView extends ItemView {
   private contentSearchScanned = 0;
   private contentSearchTotal = 0;
   private contentSearchFailed = 0;
+  // Stopped by the person before every version was read: what was checked so far still counts.
+  private contentSearchStopped = false;
   private readonly expandedGroups = new Set<string>();
   private showRawCommits = false;
   private showNamedMilestonesOnly = false;
@@ -403,7 +405,7 @@ export class GitNoteHistoryView extends ItemView {
             tr(`已检查 ${this.contentSearchScanned} / ${this.contentSearchTotal} 个版本。`, `Checked ${this.contentSearchScanned} of ${this.contentSearchTotal} versions.`),
             tr("停止搜索", "Stop searching"),
             () => {
-              this.cancelContentSearch(false);
+              this.stopContentSearch();
               this.render();
             }
           );
@@ -415,6 +417,46 @@ export class GitNoteHistoryView extends ItemView {
             "file-pen-line",
             tr("只在当前工作区找到", "Found only in the working copy"),
             tr(`“${this.query}”尚未进入任何可读的 Git 版本。`, `"${this.query}" is not in any readable Git version yet.`)
+          );
+          return;
+        }
+        // Not finding it is only a finding when every version was read.
+        if (this.contentSearchStopped) {
+          this.renderState(
+            container,
+            "search",
+            tr("搜索已停止", "Search stopped"),
+            tr(`已检查 ${this.contentSearchScanned} / ${this.contentSearchTotal} 个版本，目前没有找到“${this.query}”。`, `Checked ${this.contentSearchScanned} of ${this.contentSearchTotal} versions; "${this.query}" not found so far.`),
+            tr("继续搜索", "Keep searching"),
+            () => {
+              this.scheduleContentSearch();
+              this.render();
+            }
+          );
+          return;
+        }
+        if (this.history?.hasMoreHistory && this.expandedMilestoneHistoryAttempted) {
+          this.renderState(
+            container,
+            "search",
+            tr("读取范围内没有", "Not within the versions read"),
+            tr(`读到的 ${this.contentSearchScanned} 个版本里没有“${this.query}”；更早的版本超出了插件一次能读的数量。`, `"${this.query}" is not in the ${this.contentSearchScanned} versions read; older versions are beyond what the plugin reads at once.`)
+          );
+          return;
+        }
+        if (this.history?.hasMoreHistory) {
+          this.renderState(
+            container,
+            "search",
+            tr("较新的版本里没有", "Not in the newer versions"),
+            tr(`最近 ${this.contentSearchScanned} 个版本里没有“${this.query}”；更早的版本还没读取。`, `"${this.query}" is not in the latest ${this.contentSearchScanned} versions; older versions have not been read yet.`),
+            this.expandingMilestoneHistory ? tr("正在读取…", "Reading…") : tr("读取更早的版本再搜", "Read older versions and search"),
+            () => {
+              void this.loadExpandedMilestoneHistory().then(() => {
+                this.scheduleContentSearch();
+                this.render();
+              });
+            }
           );
           return;
         }
@@ -598,7 +640,17 @@ export class GitNoteHistoryView extends ItemView {
     }
   }
 
+  /** Stop reading versions but keep what was found and how far it got. */
+  private stopContentSearch(): void {
+    if (this.contentSearchTimer !== null) window.clearTimeout(this.contentSearchTimer);
+    this.contentSearchTimer = null;
+    this.contentSearchGeneration += 1;
+    this.contentSearchLoading = false;
+    this.contentSearchStopped = true;
+  }
+
   private cancelContentSearch(clearResults = true): void {
+    this.contentSearchStopped = false;
     if (this.contentSearchTimer !== null) window.clearTimeout(this.contentSearchTimer);
     this.contentSearchTimer = null;
     this.contentSearchGeneration += 1;
@@ -622,6 +674,7 @@ export class GitNoteHistoryView extends ItemView {
     this.contentSearchScanned = 0;
     this.contentSearchTotal = this.history?.commits.length ?? 0;
     this.contentSearchFailed = 0;
+    this.contentSearchStopped = false;
     this.contentSearchLoading = this.query.length >= 2 && this.contentSearchTotal > 0;
     if (!this.contentSearchLoading) return;
     const query = this.query;
@@ -1408,8 +1461,10 @@ export class GitNoteHistoryView extends ItemView {
         const currentMatch = this.currentContentMatch();
         const failed = this.contentSearchFailed > 0 ? tr(` · ${this.contentSearchFailed} 个版本不可读`, ` · ${this.contentSearchFailed} versions unreadable`) : "";
         const working = currentMatch ? tr(" · 当前工作区命中", " · match in working copy") : "";
+        const of = this.contentSearchStopped ? ` / ${this.contentSearchTotal}` : "";
+        const stopped = this.contentSearchStopped ? tr(" · 已停止", " · stopped") : this.history?.hasMoreHistory ? tr(" · 更早的版本未读取", " · older versions not read") : "";
         status.createSpan({
-          text: tr(`历史内容命中 ${this.contentSearchMatches.size} 个版本 · 已检查 ${this.contentSearchScanned}${working}${failed}`, `Past content matches in ${this.contentSearchMatches.size} versions · checked ${this.contentSearchScanned}${working}${failed}`)
+          text: tr(`历史内容命中 ${this.contentSearchMatches.size} 个版本 · 已检查 ${this.contentSearchScanned}${of}${stopped}${working}${failed}`, `Past content matches in ${this.contentSearchMatches.size} versions · checked ${this.contentSearchScanned}${of}${stopped}${working}${failed}`)
         });
       }
     }
