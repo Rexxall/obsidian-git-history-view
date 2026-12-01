@@ -41,4 +41,44 @@ describe("put back one sentence", () => {
     const result = planPutBack(twice, current, "gone here");
     expect(result.ok && result.plan.anchor).toEqual({ side: "before", text: "End." });
   });
+
+  it("puts back one list item between the items still there", () => {
+    const result = planPutBack("- 红色\n- 失落句\n- 蓝色\n", "- 红色\n- 蓝色\n", "失落句");
+    expect(result.ok && result.plan.targetContent).toBe("- 红色\n- 失落句\n- 蓝色\n");
+  });
+
+  it("keeps a fenced code block whole and does not add a second fence", () => {
+    const past = "北岸\n\n```\nfirst\n\n失落句\n```\n\n南岸\n";
+    const now = "北岸\n\n南岸\n";
+    const result = planPutBack(past, now, "失落句");
+    expect(result.ok && result.plan.targetContent).toBe(past);
+    expect(planPutBack(past, "北岸\n\n```\nfirst\n```\n\n南岸\n", "失落句")).toEqual({ ok: false, reason: "partly-present" });
+  });
+
+  it("does not repeat a heading right above the first paragraph", () => {
+    const result = planPutBack("# 出行\n失落句\n\n南岸\n", "# 出行\n\n南岸\n", "失落句");
+    expect(result.ok && result.plan.targetContent.match(/# 出行/g)?.length).toBe(1);
+  });
+
+  it("stops when part of the paragraph is still there", () => {
+    expect(planPutBack("北岸\n\n前半保留。失落句\n\n南岸\n", "北岸\n\n前半保留。\n\n南岸\n", "失落句")).toEqual({ ok: false, reason: "partly-present" });
+  });
+
+  it("starts the body on its own line after properties that end the file", () => {
+    const result = planPutBack("---\ntags: a\n---\n失落句\n", "---\ntags: a\n---", "失落句");
+    expect(result.ok && result.plan.targetContent).toBe("---\ntags: a\n---\n失落句");
+  });
+
+  it("writes the note's own line endings and adds at the end only to an empty body", () => {
+    const result = planPutBack("北岸\n\n失落句\n\n南岸\n", "北岸\r\n\r\n南岸\r\n", "失落句");
+    expect(result.ok && result.plan.targetContent).toBe("北岸\r\n\r\n失落句\r\n\r\n南岸\r\n");
+    expect(planPutBack("失落句\n", "新的开篇\n", "失落句")).toEqual({ ok: false, reason: "no-place" });
+  });
+
+  it("reads an empty properties block and a later horizontal rule correctly", () => {
+    const past = "---\n---\n北岸\n\n失落句\n\n---\n\n南岸\n";
+    const result = planPutBack(past, "---\n---\n北岸\n\n---\n\n南岸\n", "失落句");
+    expect(result.ok && result.plan.targetContent).toBe(past);
+  });
 });
+

@@ -860,8 +860,11 @@ export class GitNoteHistoryView extends ItemView {
       });
     }
     // The text is gone now: put just that paragraph back where it was, after a preview, with undo.
-    if (!lifecycle.currentPresent && lastSpan.lastKey !== "working") {
-      const putBack = actions.createEl("button", { cls: "mod-cta", text: tr("放回这一句", "Put this back") });
+    // Only text in the note's body is put back; a match only in properties is not a paragraph.
+    const lastMatch = this.contentSearchMatches.get(lastSpan.lastKey);
+    const bodyHasItNow = this.currentContentMatch()?.scope === "body";
+    if (lastSpan.lastKey !== "working" && lastMatch?.scope === "body" && !bodyHasItNow) {
+      const putBack = actions.createEl("button", { cls: "mod-cta", text: tr("放回所在段落", "Restore this paragraph") });
       setIcon(putBack.createSpan(), "undo-2");
       putBack.addEventListener("click", () => void this.putBackFromTrail(lastSpan.lastKey));
     }
@@ -893,7 +896,8 @@ export class GitNoteHistoryView extends ItemView {
       new Notice({
         "not-found": tr("在那一版里没找到这段话。", "That version does not have this text."),
         "still-present": tr("这段话现在还在笔记里。", "The note still has this text."),
-        "no-place": tr("它原来前后的段落都已经不在了，没法确定放哪。请用“查看删除位置”自己挑。", "The paragraphs around it are gone, so its place is unclear. Use “View where it was deleted” to choose.")
+        "no-place": tr("没法唯一确定它原来的位置。请用“查看删除位置”自己挑。", "Couldn’t pin down where it was. Use “View where it was deleted” to choose."),
+        "partly-present": tr("这一段还有一部分在笔记里，整段放回会重复。请用“查看删除位置”只拿回缺的部分。", "Part of this paragraph is still in the note, so putting it all back would repeat it. Use “View where it was deleted” to take back only what is missing.")
       }[result.reason], 8000);
       return;
     }

@@ -1,4 +1,5 @@
-const FRONTMATTER_PATTERN = /^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/;
+// An empty properties block is two --- lines; a later --- in the body is a horizontal rule.
+const FRONTMATTER_PATTERN = /^---\r?\n(?:[\s\S]*?\r?\n)??---(?:\r?\n|$)/;
 
 export type HistoricalContentScope = "body" | "properties";
 
