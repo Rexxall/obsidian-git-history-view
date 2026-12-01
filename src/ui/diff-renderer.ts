@@ -175,18 +175,14 @@ export function buildHunkRestoreTargets(
   // ending there") and turn them into one block, so restoring the sentence would drop the ending.
   const targets: HunkRestoreTarget[] = [];
   for (const targetContent of separateChangeTargets(currentText, historicalText)) {
-    let patch = structuredPatch("current", "historical", currentText, targetContent, "", "", { context: 3 });
-    if (patch.hunks.length === 0) continue;
-    // One change can still show as nearby line hunks; widen the context until they are one block.
-    if (patch.hunks.length > 1) {
-      const lastHunk = patch.hunks[patch.hunks.length - 1]!;
-      const span = lastHunk.oldStart + lastHunk.oldLines - patch.hunks[0]!.oldStart;
-      patch = structuredPatch("current", "historical", currentText, targetContent, "", "", { context: span });
-    }
-    const hunk = patch.hunks[0]!;
+    const patch = localPatch(currentText, targetContent);
+    if (!patch) continue;
+    const hunk = patch;
     const lines = hunk.lines;
-    // "Near line N" points at the first changed line, not at the context above it.
-    const leadingContext = lines.findIndex((line) => !line.startsWith(" "));
+    // "Near line N" points at the first changed line with words on it, not at context or a blank line.
+    const firstWords = lines.findIndex((line) => !line.startsWith(" ") && line.slice(1).trim() !== "");
+    const firstChange = lines.findIndex((line) => !line.startsWith(" "));
+    const leadingContext = firstWords >= 0 ? lines.slice(0, firstWords).filter((line) => !line.startsWith("+")).length : firstChange;
     targets.push({
       hunkNumber: targets.length + 1,
       currentStart: hunk.oldStart + Math.max(0, leadingContext),
@@ -210,6 +206,59 @@ export function buildHunkRestoreTargets(
     });
   }
   return targets;
+}
+
+/**
+ * The one hunk turning the current text into a target that differs from it in one place. Only the
+ * differing region and three lines around it are diffed, so a long note with many changes stays fast.
+ */
+function localPatch(
+  currentText: string,
+  targetContent: string
+): { oldStart: number; oldLines: number; newStart: number; newLines: number; lines: string[] } | null {
+  if (currentText === targetContent) return null;
+  let start = 0;
+  const shortest = Math.min(currentText.length, targetContent.length);
+  while (start < shortest && currentText[start] === targetContent[start]) start++;
+  let endCurrent = currentText.length;
+  let endTarget = targetContent.length;
+  while (endCurrent > start && endTarget > start && currentText[endCurrent - 1] === targetContent[endTarget - 1]) {
+    endCurrent--;
+    endTarget--;
+  }
+  // Widen to whole lines, then three more lines each way for context.
+  let from = currentText.lastIndexOf("\n", start - 1) + 1;
+  for (let k = 0; k < 3 && from > 0; k++) from = currentText.lastIndexOf("\n", from - 2) + 1;
+  let toCurrent = endCurrent;
+  let toTarget = endTarget;
+  for (let k = 0; k < 4; k++) {
+    const nextCurrent = currentText.indexOf("\n", toCurrent);
+    const nextTarget = targetContent.indexOf("\n", toTarget);
+    if (nextCurrent < 0 || nextTarget < 0) {
+      toCurrent = currentText.length;
+      toTarget = targetContent.length;
+      break;
+    }
+    toCurrent = nextCurrent + 1;
+    toTarget = nextTarget + 1;
+  }
+  const offset = countNewlines(currentText, from);
+  const windowPatch = structuredPatch("current", "historical", currentText.slice(from, toCurrent), targetContent.slice(from, toTarget), "", "", { context: 1000 });
+  const hunk = windowPatch.hunks[0];
+  if (!hunk) return null;
+  return {
+    oldStart: hunk.oldStart + offset,
+    oldLines: hunk.oldLines,
+    newStart: hunk.newStart + offset,
+    newLines: hunk.newLines,
+    lines: [...hunk.lines]
+  };
+}
+
+function countNewlines(text: string, end: number): number {
+  let count = 0;
+  for (let i = text.indexOf("\n"); i >= 0 && i < end; i = text.indexOf("\n", i + 1)) count++;
+  return count;
 }
 
 /** The note as it would be with each separate change taken back on its own. */
@@ -290,19 +339,23 @@ function paragraphTokens(text: string): string[] {
   return tokens;
 }
 
-/** Put a restored part between the paragraphs around it, keeping one blank line between them. */
+/**
+ * Put a restored part between the paragraphs around it, byte for byte. A separator is added only
+ * where two paragraphs would otherwise run together, in the note's own line ending; nothing is trimmed.
+ */
 function joinParagraphs(before: string, middle: string, after: string, currentText: string): string {
+  const newline = currentText.includes("\r\n") ? "\r\n" : "\n";
+  const endsWithBlankLine = (text: string) => /(?:\r?\n)[ \t]*\r?\n$/.test(text);
+  const hasWords = (text: string) => text.trim() !== "";
   let head = before;
   let body = middle;
-  if (head && body && !/\n[ \t]*\n$/.test(head)) head += head.endsWith("\n") ? "\n" : "\n\n";
-  if (body && after && !/\n[ \t]*\n$/.test(body)) body += body.endsWith("\n") ? "\n" : "\n\n";
-  let joined = head + body + after;
-  // Removing the last paragraph leaves the blank line before it: end the note the way it ended.
-  if (!after) {
-    const ending = /\n*$/.exec(currentText)![0].length > 0 ? "\n" : "";
-    joined = joined.replace(/\s+$/, "") + ending;
+  // A restored paragraph right after a paragraph with no blank line under it (the end of the note).
+  if (hasWords(head) && hasWords(body) && !endsWithBlankLine(head)) head += head.endsWith("\n") ? newline : newline + newline;
+  // A restored paragraph right before another paragraph.
+  if (hasWords(body) && hasWords(after) && !endsWithBlankLine(body) && !/^[ \t]*\r?\n/.test(after)) {
+    body += body.endsWith("\n") ? newline : newline + newline;
   }
-  return joined;
+  return head + body + after;
 }
 
 function splitDisplayLines(value: string): string[] {
@@ -460,6 +513,8 @@ function renderHunkActions(
     }
     if (!shown(back) && !shown(gone)) {
       card.createEl("pre", { cls: "git-note-history-hunk-preview", text: tr("只改了空行", "Only blank lines change") });
+    } else if (shown(back).replace(/\s+/g, "") === shown(gone).replace(/\s+/g, "")) {
+      card.createDiv({ cls: "git-note-history-hunk-label", text: tr("文字相同，只改了空格或换行", "Same words; only spaces or line breaks change") });
     }
   });
 }

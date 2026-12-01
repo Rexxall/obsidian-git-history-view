@@ -817,6 +817,15 @@ describe("named version milestones", () => {
 });
 
 describe("partial hunk restore", () => {
+  it("keeps line endings, final newlines and spaces it was not asked to change", () => {
+    const only = (historical: string, current: string) => buildHunkRestoreTargets(historical, current).map((target) => target.targetContent);
+    expect(only("甲\r\n\r\n乙\r\n", "甲\r\n\r\n丙\r\n")).toEqual(["甲\r\n\r\n乙\r\n"]);
+    expect(only("A\n\n", "A\n")).toEqual(["A\n\n"]);
+    expect(only("A\n", "A")).toEqual(["A\n"]);
+    expect(only("\nA\n", "A\n")).toEqual(["\nA\n"]);
+    expect(only("old\nlast  \n", "new\nlast  \n")).toEqual(["old\nlast  \n"]);
+  });
+
   it("keeps a sentence put back apart from an ending written later", () => {
     const historical = "I used to plan.\n\nIn Kyoto I planned two things.\n\nThe best plans leave one afternoon empty.\n\nOn Sunday it rained.\n";
     const current = "I used to plan.\n\nIn Kyoto I planned two things.\n\nOn Sunday it rained.\n\nTwo plans and one spare idea.\n";
