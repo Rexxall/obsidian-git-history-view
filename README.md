@@ -60,13 +60,13 @@ Lab tools (review inbox, work events, knowledge tracing, provenance lens, annota
 
 | What the plugin does | What it never does |
 |---|---|
-| Runs `git log`, `git show`, `git diff`, `git status` and similar read-only commands | Commit, push, pull, fetch, reset, revert, stage, initialise a repository, or switch the active vault’s branch |
+| Runs `git log`, `git show`, `git diff`, `git status` and similar read-only commands | Commit to your branches, push, pull, fetch, reset, revert, stage, initialise a repository, or switch the active vault’s branch |
 | Writes to the working file only when you confirm a restore, after re-checking the file; *Save as copy* creates a new note beside it (for example `Weekend essay.git-faa849b.md`) and leaves the note as it is | Write anything to the repository on its own |
 | Stores milestones, snapshots, undo history and settings in this vault's plugin data | Send anything over the network |
 
 **Network:** no network requests from the plugin. History-reading Git calls run with `GIT_NO_LAZY_FETCH=1` and `GIT_OPTIONAL_LOCKS=0`, so reading history never fetches from a remote or rewrites the index.
 
-**Files outside the vault:** the repository may start in a folder above your vault; the plugin reads it with `git`. The lab tool *historical sandboxes* writes copies of an old vault state to a per-user application data folder (the user’s Application Support folder on macOS, local application data on Windows, or local data directory on Linux), only when you create a sandbox. Creating or removing a sandbox also updates Git worktree metadata in the repository. It does not switch the active vault’s branch. The lab review inbox's *Sync to Git notes* writes review notes to `refs/notes/git-note-history-review` in the repository, only when you choose it.
+**Files outside the vault:** the repository may start in a folder above your vault; the plugin reads it with `git`. The lab tool *historical sandboxes* writes copies of an old vault state to a per-user application data folder (the user’s Application Support folder on macOS, local application data on Windows, or local data directory on Linux), only when you create a sandbox. Creating or removing a sandbox also updates Git worktree metadata in the repository. It does not switch the active vault’s branch. The lab view *Version annotations* has *Sync to Git notes…*, which, only when you confirm it, writes the annotations to `refs/notes/git-note-history-review` in the repository (a commit on that notes ref, never on your branches). The plugin also watches the repository's `.git` and `.git/logs` folders (nothing is read until they change) so the status bar notices commits made outside the plugin.
 
 #### What the plugin touches
 
@@ -75,7 +75,7 @@ The [community directory](https://community.obsidian.md/plugins/git-note-history
 | Scorecard item | Why it is needed | Where it is used |
 |---|---|---|
 | **Shell Execution** (`child_process`) | Git history lives in the repository, not in the vault, so the plugin starts the `git` program you set in the settings. It calls `git` directly with a list of arguments, never through a shell, so nothing in a note or file name can run as a command. | Reading history (`git log`, `show`, `diff`, `status`, `blame`), and the lab tool *historical sandboxes*, which also runs `git worktree` to check out an old state. |
-| **Direct Filesystem Access** (`fs`) | The vault API cannot see folders above the vault, where the repository may start. | Resolving the repository folder and checking that a moved repository still exists; watching the repository's `logs/HEAD` file (nothing is read until it changes) so the status bar notices commits made outside the plugin; and, only when you create a historical sandbox, writing and later removing its copy in the application data folder named above. |
+| **Direct Filesystem Access** (`fs`) | The vault API cannot see folders above the vault, where the repository may start. | Resolving the repository folder and checking that a moved repository still exists; watching the repository's `.git` and `.git/logs` folders so the status bar notices commits made outside the plugin; and, only when you create a historical sandbox, writing and later removing its copy in the application data folder named above. |
 | **Vault Enumeration** (`getMarkdownFiles`) | Restoring an old version can remove a heading or block that other notes link to. To warn you, the plugin looks through the link index Obsidian already keeps for every note. | The restore preview's link check, and the backlink counts in the *Link impact* view. Only links are read from Obsidian's cache, not note contents. |
 | **Clipboard Access** | Copy buttons. The plugin only writes to the clipboard and never reads it. | Only when you click a copy button: a version link, a commit hash, a block or a whole version's text, a restore result, a file path, or a review pack. |
 
