@@ -1,4 +1,4 @@
-import { applyPatch, diffArrays, diffLines, diffWordsWithSpace, structuredPatch } from "diff";
+import { applyPatch, diffArrays, diffLines, diffWords, diffWordsWithSpace, structuredPatch } from "diff";
 import { joinParagraphs, paragraphTokens } from "../diff/paragraphs";
 import type { RecoveryPatchHunk } from "../recovery-basket/types";
 import { tr } from "../i18n";
@@ -352,11 +352,25 @@ function appendTextBlock(
   value: string,
   className: string,
   changeIndex?: number,
-  landmark?: ChangeLandmark
+  landmark?: ChangeLandmark,
+  pair?: { other: string; side: "old" | "new" }
 ): void {
   const block = container.createEl("pre", { cls: `git-note-history-diff-block ${className}` });
   if (changeIndex !== undefined) markChangeAnchor(block, changeIndex, landmark);
-  block.setText(value);
+  if (!pair) {
+    block.setText(value);
+    return;
+  }
+  // An edited line next to its new form: mark the words that changed, line by line.
+  const mine = splitDisplayLines(value);
+  const theirs = splitDisplayLines(pair.other);
+  mine.forEach((line, i) => {
+    if (i > 0) block.appendText("\n");
+    const other = theirs[i] ?? "";
+    if (pair.side === "old") renderWordLine(block, line, other, "old");
+    else renderWordLine(block, other, line, "new");
+  });
+  if (value.endsWith("\n")) block.appendText("\n");
 }
 
 function renderNoChanges(
@@ -523,17 +537,25 @@ export function renderUnifiedDiff(
 
   let changeIndex = 0;
   let insideChange = false;
-  for (const part of parts) {
+  for (let index = 0; index < parts.length; index += 1) {
+    const part = parts[index]!;
     if (part.added || part.removed) {
       const firstInChange = !insideChange;
       if (firstInChange) changeIndex += 1;
       insideChange = true;
+      // A removed block right before an added one with as many lines is an edit: pair them up.
+      const partner = part.removed ? parts[index + 1] : parts[index - 1];
+      const paired = partner && (part.removed ? partner.added : partner.removed)
+        && splitDisplayLines(partner.value).length === splitDisplayLines(part.value).length
+        ? { other: partner.value, side: part.removed ? "old" as const : "new" as const }
+        : undefined;
       appendTextBlock(
         container,
         part.value,
         part.added ? "is-added" : "is-removed",
         firstInChange ? changeIndex : undefined,
-        firstInChange ? landmarks[changeIndex - 1] : undefined
+        firstInChange ? landmarks[changeIndex - 1] : undefined,
+        paired
       );
     } else {
       insideChange = false;
@@ -544,13 +566,31 @@ export function renderUnifiedDiff(
   renderHunkActions(container, historicalText, currentText, options);
 }
 
+const CJK = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/;
+let wordSegmenter: unknown;
+
+/**
+ * Word-level parts of two lines. Chinese, Japanese and Korean have no spaces between words, so a
+ * plain word diff marks the whole paragraph; there the text is split with Intl.Segmenter, which
+ * knows the words, and only the words that changed are marked.
+ */
+function wordParts(oldLine: string, newLine: string) {
+  if (CJK.test(oldLine + newLine) && typeof Intl !== "undefined" && "Segmenter" in Intl) {
+    // Typed loosely: the project's TypeScript library predates Intl.Segmenter; Obsidian's Chromium has it.
+    const IntlWithSegmenter = Intl as unknown as { Segmenter: new (locale: string | undefined, options: { granularity: "word" }) => unknown };
+    wordSegmenter ??= new IntlWithSegmenter.Segmenter(undefined, { granularity: "word" });
+    return diffWords(oldLine, newLine, { intlSegmenter: wordSegmenter });
+  }
+  return diffWordsWithSpace(oldLine, newLine);
+}
+
 function renderWordLine(
   container: HTMLElement,
   oldLine: string,
   newLine: string,
   side: "old" | "new"
 ): void {
-  for (const part of diffWordsWithSpace(oldLine, newLine)) {
+  for (const part of wordParts(oldLine, newLine)) {
     if (side === "old" && part.added) continue;
     if (side === "new" && part.removed) continue;
     const span = container.createSpan({ text: part.value });
