@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync, statSync, watch } from "node:fs";
 import path from "node:path";
 import {
   type Command,
@@ -2149,10 +2149,58 @@ export default class GitNoteHistoryPlugin extends Plugin {
     // Backups usually commit from outside Obsidian; re-check when the window comes back.
     this.registerDomEvent(window, "focus", () => this.scheduleNoteStatus(NOTE_STATUS_SETTLE_MS));
     this.registerInterval(window.setInterval(() => this.refreshNoteStatus(), 5 * 60_000));
+    // Moving or renaming the open note changes what the status bar should say.
+    this.registerEvent(this.app.vault.on("rename", (file) => {
+      if (file === this.app.workspace.getActiveFile()) this.scheduleNoteStatus();
+    }));
     this.app.workspace.onLayoutReady(() => {
       this.scheduleNoteStatus(NOTE_STATUS_SETTLE_MS);
       void this.rehomeReviewStates();
+      void this.watchCommits();
     });
+  }
+
+  /**
+   * Commits made outside this plugin (Obsidian Git, a terminal) do not open a note or focus the
+   * window. Git appends a line to logs/HEAD for every commit, checkout and merge, so watching that
+   * one file is enough to notice them. Nothing is read until it changes; reads are debounced.
+   */
+  private async watchCommits(): Promise<void> {
+    let repositoryRoot: string;
+    try {
+      ({ repositoryRoot } = await this.gitClient.resolveRepositoryContext());
+    } catch {
+      return;
+    }
+    let gitDir = path.join(repositoryRoot, ".git");
+    try {
+      if (statSync(gitDir).isFile()) {
+        const pointer = /^gitdir:\s*(.+)$/m.exec(readFileSync(gitDir, "utf8"))?.[1]?.trim();
+        if (!pointer) return;
+        gitDir = path.resolve(repositoryRoot, pointer);
+      }
+    } catch {
+      return;
+    }
+    const log = path.join(gitDir, "logs", "HEAD");
+    if (!existsSync(log)) return;
+    let timer: number | null = null;
+    try {
+      const watcher = watch(log, { persistent: false }, () => {
+        if (timer !== null) window.clearTimeout(timer);
+        timer = window.setTimeout(() => {
+          timer = null;
+          this.refreshOpenViews();
+        }, 1000);
+      });
+      watcher.on("error", () => watcher.close());
+      this.register(() => {
+        if (timer !== null) window.clearTimeout(timer);
+        watcher.close();
+      });
+    } catch {
+      // A file system without watch support keeps the focus and five-minute checks.
+    }
   }
 
   /** Review states saved on another computer carry its vault path; move them onto this repository once. */
@@ -2315,6 +2363,8 @@ export default class GitNoteHistoryPlugin extends Plugin {
   }
 
   refreshOpenViews(): void {
+    // The status bar shows the same history; it goes stale if only the panels are refreshed.
+    this.scheduleNoteStatus(0);
     for (const leaf of this.app.workspace.getLeavesOfType(GIT_NOTE_HISTORY_VIEW_TYPE)) {
       if (leaf.view instanceof GitNoteHistoryView) void leaf.view.refresh();
     }
