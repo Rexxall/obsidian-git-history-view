@@ -342,6 +342,11 @@ export class GitNoteHistoryView extends ItemView {
     if (typing && typing === typing.ownerDocument.activeElement && !this.searchCaret) {
       this.searchCaret = { start: typing.selectionStart ?? typing.value.length, end: typing.selectionEnd ?? typing.value.length };
     }
+    // Same for the timeline: a row that had keyboard focus (or was just asked for) keeps it.
+    const active = container.ownerDocument.activeElement;
+    const rowHadFocus = (active instanceof HTMLElement && container.contains(active) && active.classList.contains("git-note-history-row-trigger"))
+      || Date.now() < this.rowFocusUntil;
+    if (rowHadFocus) this.refocusRowSoon();
     container.empty();
     container.addClass("ap", "ap-view", "git-note-history-view");
     container.toggleClass("is-compact", this.plugin.settings.density === "compact");
@@ -2288,7 +2293,8 @@ export class GitNoteHistoryView extends ItemView {
       event.defaultPrevented
       || event.metaKey
       || event.ctrlKey
-      || isInteractiveKeyboardTarget(event.target)
+      // A timeline row is itself a button; arrow keys and J/K still move along the list from it.
+      || (isInteractiveKeyboardTarget(event.target) && !rowTrigger)
       || !this.history
     ) return;
     const filtered = this.filteredTimelineCommits();
@@ -2300,16 +2306,40 @@ export class GitNoteHistoryView extends ItemView {
         this.visibleTimelineCount = expandTimelineLimit(this.visibleTimelineCount, filtered.length);
       }
       this.render();
+      if (rowTrigger) this.focusSelectedRow();
     } else if (event.key.toLowerCase() === "k" || event.key === "ArrowUp") {
       event.preventDefault();
       this.selectedIndex = Math.max(0, this.selectedIndex - 1);
       this.render();
-    } else if (activationMode) {
+      if (rowTrigger) this.focusSelectedRow();
+    } else if (activationMode && !rowTrigger) {
       const commit = filtered[this.selectedIndex];
       if (!commit) return;
       event.preventDefault();
       void this.openAgainstWorking(commit, activationMode === "preview" ? "preview" : undefined);
     }
+  }
+
+  /** Keep keyboard focus on the row the selection moved to. */
+  // Until then, re-renders (the timeline finishing loading) put focus back on the selected row.
+  private rowFocusUntil = 0;
+
+  /** Ask for keyboard focus on the selected row; it is kept while the timeline loads. */
+  focusTimeline(): void {
+    this.rowFocusUntil = Date.now() + 2000;
+    this.focusSelectedRow();
+  }
+
+  // render() has a local named window; the timer lives out here.
+  private refocusRowSoon(): void {
+    window.setTimeout(() => this.focusSelectedRow(0), 0);
+  }
+
+  focusSelectedRow(tries = 20): void {
+    const row = this.containerEl.querySelector<HTMLButtonElement>(".is-keyboard-selected .git-note-history-row-trigger");
+    if (row) row.focus({ preventScroll: false });
+    // The timeline may still be loading right after the panel opens; wait for its first rows.
+    else if (tries > 0) window.setTimeout(() => this.focusSelectedRow(tries - 1), 100);
   }
 
   private renderSkeleton(container: HTMLElement): void {

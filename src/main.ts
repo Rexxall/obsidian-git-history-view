@@ -377,7 +377,7 @@ export default class GitNoteHistoryPlugin extends Plugin {
       checkCallback: (checking) => {
         const file = this.app.workspace.getActiveFile();
         const available = file?.extension === "md";
-        if (available && !checking && file) void this.activateHistoryView(file);
+        if (available && !checking && file) void this.activateHistoryView(file, { focus: true });
         return available;
       }
     });
@@ -2101,7 +2101,7 @@ export default class GitNoteHistoryPlugin extends Plugin {
     }
   }
 
-  async activateHistoryView(file: TFile | null): Promise<void> {
+  async activateHistoryView(file: TFile | null, options: { focus?: boolean } = {}): Promise<void> {
     let leaf: WorkspaceLeaf | undefined = this.app.workspace.getLeavesOfType(
       GIT_NOTE_HISTORY_VIEW_TYPE
     )[0];
@@ -2114,6 +2114,13 @@ export default class GitNoteHistoryPlugin extends Plugin {
     await this.app.workspace.revealLeaf(leaf);
     if (file?.extension === "md" && leaf.view instanceof GitNoteHistoryView) {
       await leaf.view.setFile(file);
+    }
+    // Asked for by name (command, status bar): the keyboard goes to the timeline, so J/K and
+    // the arrows move through versions instead of the note.
+    if (options.focus && leaf.view instanceof GitNoteHistoryView) {
+      this.app.workspace.setActiveLeaf(leaf, { focus: true });
+      const view = leaf.view;
+      window.setTimeout(() => view.focusTimeline(), 0);
     }
   }
 
@@ -2138,7 +2145,7 @@ export default class GitNoteHistoryPlugin extends Plugin {
     el.hide();
     this.noteStatusEl = el;
     this.registerDomEvent(el, "click", () => {
-      void this.activateHistoryView(this.app.workspace.getActiveFile());
+      void this.activateHistoryView(this.app.workspace.getActiveFile(), { focus: true });
     });
     // Opening a note, focusing the window and finishing startup often arrive together;
     // they share one check, and nothing runs Git before the layout is ready.
