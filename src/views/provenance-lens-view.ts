@@ -369,7 +369,7 @@ export class GitProvenanceLensView extends ItemView {
     for (const item of block.sources) {
       const row = evidence.createDiv({ cls: "git-provenance-evidence-row" });
       row.createSpan({ text: sourceTitle(item) });
-      row.createEl("small", { text: tr(`${item.lineCount} 行`, `${item.lineCount} lines`) });
+      row.createEl("small", { text: tr(`${item.lineCount} 行`, `${item.lineCount} ${item.lineCount === 1 ? "line" : "lines"}`) });
       const trailers = [
         item.trailers.authority ? `Authority: ${item.trailers.authority}` : "",
         item.trailers["send-gate"] ? `Send-Gate: ${item.trailers["send-gate"]}` : "",

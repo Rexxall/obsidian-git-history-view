@@ -110,7 +110,7 @@ export class GitConflictResolverView extends ItemView {
       return;
     }
     if (this.loading) {
-      container.createDiv({ cls: "git-note-history-loading", text: tr("正在读取 Git 索引中的共同祖先、本地和远端版本…", "Reading the common ancestor, local and remote versions from the Git index…") });
+      container.createDiv({ cls: "git-note-history-loading", text: tr("正在读取 Git 索引中的共同祖先、当前分支和合并进来的版本…", "Reading the common ancestor, current branch and incoming versions from the Git index…") });
       return;
     }
     if (this.error || !this.versions || !this.document) {
@@ -133,7 +133,7 @@ export class GitConflictResolverView extends ItemView {
     if (this.document.hunks.length > 0) {
       const section = container.createDiv({ cls: "git-note-history-conflict-hunks" });
       const sectionTitle = section.createDiv({ cls: "git-note-history-conflict-section-title" });
-      sectionTitle.createEl("h4", { text: tr(`${this.document.hunks.length} 个冲突块`, `${this.document.hunks.length} conflicts`) });
+      sectionTitle.createEl("h4", { text: tr(`${this.document.hunks.length} 个冲突块`, `${this.document.hunks.length} ${this.document.hunks.length === 1 ? "conflict" : "conflicts"}`) });
       const progress = sectionTitle.createSpan({ text: tr(`已选择 ${this.choices.size}/${this.document.hunks.length}`, `${this.choices.size}/${this.document.hunks.length} chosen`) });
       progress.setAttribute("aria-live", "polite");
       for (const hunk of this.document.hunks) this.renderHunk(section, hunk);
@@ -147,8 +147,8 @@ export class GitConflictResolverView extends ItemView {
     if (!this.versions || !this.file) return;
     const columns = container.createDiv({ cls: "git-note-history-conflict-triptych" });
     this.renderVersionColumn(columns, tr("共同祖先", "Common ancestor"), "git-branch", this.versions.ancestor, "ancestor");
-    this.renderVersionColumn(columns, tr("本地版本", "Local version"), "laptop", this.versions.ours, "ours");
-    this.renderVersionColumn(columns, tr("远端版本", "Remote version"), "cloud", this.versions.theirs, "theirs");
+    this.renderVersionColumn(columns, tr("当前分支的版本", "Current branch"), "laptop", this.versions.ours, "ours");
+    this.renderVersionColumn(columns, tr("合并进来的版本", "Incoming version"), "git-merge", this.versions.theirs, "theirs");
   }
 
   private renderVersionColumn(
@@ -292,8 +292,8 @@ export class GitConflictResolverView extends ItemView {
             file,
             content,
             {
-              label: tr("写回 Git Markdown 冲突解决结果", "Write Git Markdown conflict result"),
-              sourceLabel: tr("共同祖先 / 本地 / 远端", "Common ancestor / local / remote"),
+              label: tr("写回 Git Markdown 冲突解决结果", "Write the conflict resolution"),
+              sourceLabel: tr("共同祖先 / 当前分支 / 合并进来的", "Common ancestor / current branch / incoming"),
               scope: "conflict",
               expectedCurrentContent: expected
             }

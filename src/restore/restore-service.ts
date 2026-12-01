@@ -179,7 +179,7 @@ export class RestoreService {
       );
     }
 
-    new Notice(tr(`已${normalized.label}；可撤销“${normalized.label}”。`, `${normalized.label} done; you can undo "${normalized.label}".`), 7000);
+    new Notice(tr(`已${normalized.label}；可撤销“${normalized.label}”。`, `Done: ${normalized.label}. You can undo it.`), 7000);
     return true;
   }
 
