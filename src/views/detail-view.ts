@@ -1107,7 +1107,8 @@ export class GitHistoryDetailView extends ItemView {
       menu.addSeparator();
     }
     const reference = request[this.activeVersionSide];
-    menu.addItem((item) => item
+    // Work events are a lab view: only offered when lab tools are on.
+    if (this.plugin.settings.showLabTools) menu.addItem((item) => item
       .setTitle(
         reference.kind === "working"
           ? tr("查看当前未提交工作", "View current uncommitted work")
@@ -1829,6 +1830,12 @@ export class GitHistoryDetailView extends ItemView {
     const currentContent = await this.app.vault.read(file);
     if (!this.isContentContextCurrent(request, file, generation)) {
       new Notice(tr("对比已经切换，请重新发起恢复。", "The compare has changed; start the restore again."));
+      return;
+    }
+    // The change was worked out against the note as it was when the compare opened. If the note was
+    // edited since, restoring it would write that older note back and drop the new edits.
+    if (currentContent !== this.targetContent) {
+      new Notice(tr("对比打开后笔记又改过了。请刷新对比，再恢复这一块。", "The note changed after the compare opened. Refresh the compare, then restore this change."), 8000);
       return;
     }
     new RestorePreviewModal(this.app, {
