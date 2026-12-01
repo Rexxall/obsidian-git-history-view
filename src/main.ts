@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, statSync, watch } from "node:fs";
+import { existsSync, readFileSync, statSync, watch, type FSWatcher } from "node:fs";
 import path from "node:path";
 import {
   type Command,
@@ -338,17 +338,19 @@ export default class GitNoteHistoryPlugin extends Plugin {
     );
 
     this.addRibbonIcon("history", tr("打开当前笔记的 Git 历史", "Open Git history of the current note"), () => {
-      void this.activateHistoryView(this.app.workspace.getActiveFile());
+      void this.activateHistoryView(this.app.workspace.getActiveFile(), { focus: true });
     });
-    if (this.settings.showLabTools) {
-      // The review inbox is a lab view: with lab tools off it has no ribbon icon or command.
+    // The review inbox and sandboxes are lab views: their icons show only while lab tools are on,
+    // and follow the setting without a reload.
+    this.labRibbonIcons = [
       this.addRibbonIcon("list-checks", tr("打开复查收件箱", "Open review inbox"), () => {
         void this.activateWorkspaceReview();
-      });
+      }),
       this.addRibbonIcon("boxes", tr("打开历史沙盒", "Open historical sandbox"), () => {
         void this.openHistoricalSandboxManager();
-      });
-    }
+      })
+    ];
+    this.showLabRibbon();
 
     this.addCommand({
       id: "compare-current-note-with-last-commit",
@@ -2190,25 +2192,40 @@ export default class GitNoteHistoryPlugin extends Plugin {
     } catch {
       return;
     }
-    const log = path.join(gitDir, "logs", "HEAD");
-    if (!existsSync(log)) return;
+    // Watch folders, not the file: git gc and reflog expire rewrite logs/HEAD as a new file, which a
+    // file watch would lose. A repository without commits has no logs/ yet; it is picked up when made.
     let timer: number | null = null;
-    try {
-      const watcher = watch(log, { persistent: false }, () => {
-        if (timer !== null) window.clearTimeout(timer);
-        timer = window.setTimeout(() => {
-          timer = null;
-          this.refreshOpenViews();
-        }, 1000);
-      });
-      watcher.on("error", () => watcher.close());
-      this.register(() => {
-        if (timer !== null) window.clearTimeout(timer);
-        watcher.close();
-      });
-    } catch {
-      // A file system without watch support keeps the focus and five-minute checks.
-    }
+    const refresh = () => {
+      if (timer !== null) window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        timer = null;
+        this.refreshOpenViews();
+      }, 1000);
+    };
+    const watchers: FSWatcher[] = [];
+    const logsDir = path.join(gitDir, "logs");
+    let watchingLogs = false;
+    const watchFolder = (folder: string, names: string[]): boolean => {
+      try {
+        const watcher = watch(folder, { persistent: false }, (_event, name) => {
+          const file = typeof name === "string" ? name : "";
+          if (!file || names.includes(file)) refresh();
+          if (file === "logs" && !watchingLogs && existsSync(logsDir)) watchingLogs = watchFolder(logsDir, ["HEAD"]);
+        });
+        watcher.on("error", () => watcher.close());
+        watchers.push(watcher);
+        return true;
+      } catch {
+        // A file system without watch support keeps the focus and five-minute checks.
+        return false;
+      }
+    };
+    if (!watchFolder(gitDir, ["HEAD", "logs"])) return;
+    if (existsSync(logsDir)) watchingLogs = watchFolder(logsDir, ["HEAD"]);
+    this.register(() => {
+      if (timer !== null) window.clearTimeout(timer);
+      for (const watcher of watchers) watcher.close();
+    });
   }
 
   /** Review states saved on another computer carry its vault path; move them onto this repository once. */
@@ -2370,7 +2387,14 @@ export default class GitNoteHistoryPlugin extends Plugin {
     }
   }
 
+  private labRibbonIcons: HTMLElement[] = [];
+
+  private showLabRibbon(): void {
+    for (const icon of this.labRibbonIcons) icon.toggle(this.settings.showLabTools);
+  }
+
   refreshOpenViews(): void {
+    this.showLabRibbon();
     // The status bar shows the same history; it goes stale if only the panels are refreshed.
     this.scheduleNoteStatus(0);
     for (const leaf of this.app.workspace.getLeavesOfType(GIT_NOTE_HISTORY_VIEW_TYPE)) {

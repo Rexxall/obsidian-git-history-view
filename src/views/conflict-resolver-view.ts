@@ -187,13 +187,13 @@ export class GitConflictResolverView extends ItemView {
 
     const panes = card.createDiv({ cls: "git-note-history-conflict-hunk-panes" });
     this.renderHunkPane(panes, tr("祖先", "Ancestor"), ancestor, "ancestor");
-    this.renderHunkPane(panes, tr("本地", "Local"), hunk.ours, "ours");
-    this.renderHunkPane(panes, tr("远端", "Remote"), hunk.theirs, "theirs");
+    this.renderHunkPane(panes, tr("当前分支", "Current branch"), hunk.ours, "ours");
+    this.renderHunkPane(panes, tr("合并进来的", "Incoming"), hunk.theirs, "theirs");
 
     const actions = card.createDiv({ cls: "git-note-history-conflict-choice-row" });
     if (hunk.ancestor) this.addChoiceButton(actions, hunk.id, "ancestor", tr("采用祖先", "Use ancestor"));
-    this.addChoiceButton(actions, hunk.id, "ours", tr("采用本地", "Use local"));
-    this.addChoiceButton(actions, hunk.id, "theirs", tr("采用远端", "Use remote"));
+    this.addChoiceButton(actions, hunk.id, "ours", tr("采用当前分支", "Use current branch"));
+    this.addChoiceButton(actions, hunk.id, "theirs", tr("采用合并进来的", "Use incoming"));
     this.addChoiceButton(actions, hunk.id, "both", tr("两者都保留", "Keep both"));
   }
 
@@ -230,8 +230,8 @@ export class GitConflictResolverView extends ItemView {
     const actions = card.createDiv({ cls: "git-note-history-conflict-choice-row" });
     for (const [choice, label] of [
       ["ancestor", tr("采用完整祖先", "Use whole ancestor")],
-      ["ours", tr("采用完整本地", "Use whole local")],
-      ["theirs", tr("采用完整远端", "Use whole remote")]
+      ["ours", tr("整篇采用当前分支", "Use the whole current branch")],
+      ["theirs", tr("整篇采用合并进来的", "Use the whole incoming version")]
     ] as const) {
       const button = actions.createEl("button", {
         cls: this.wholeFileChoice === choice ? "is-active" : "",

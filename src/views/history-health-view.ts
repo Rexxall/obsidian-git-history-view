@@ -199,7 +199,8 @@ export class GitHistoryHealthView extends ItemView {
     this.metric(summary, tr("可解释噪音", "Explained noise"), this.analysis.noiseCount, "noise");
     this.metric(summary, tr("无法判断", "Cannot tell"), this.analysis.unknownCount, "unknown");
     // Without an upstream there is nothing to compare with: a 0 would read as "in sync".
-    this.metric(summary, tr("仅本地 commit", "Local-only commits"), this.snapshot.upstream ? this.snapshot.ahead : tr("无法比较", "Can't tell"), "local");
+    if (this.snapshot.upstream) this.metric(summary, tr("仅本地 commit", "Local-only commits"), this.snapshot.ahead, "local");
+    else this.metric(summary, tr("仅本地 commit · 没有 upstream，无法比较", "Local-only commits · no upstream to compare with"), "—", "local");
 
     const diagnostics = container.createDiv({ cls: "git-history-health-diagnostics" });
     diagnostics.createEl("h3", { text: tr("历史完整性", "History integrity") });

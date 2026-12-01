@@ -76,7 +76,7 @@ export class RestorePreviewModal extends Modal {
     const metrics = intro.createDiv({ cls: "git-note-history-restore-metrics" });
     metrics.createSpan({ cls: "is-added", text: tr(`+${stats.added} 行`, `+${stats.added} ${stats.added === 1 ? "line" : "lines"}`) });
     metrics.createSpan({ cls: "is-removed", text: tr(`−${stats.deleted} 行`, `−${stats.deleted} ${stats.deleted === 1 ? "line" : "lines"}`) });
-    metrics.createSpan({ text: tr(`${semantic.length} 个结构变化`, `${semantic.length} structure changes`) });
+    metrics.createSpan({ text: tr(`${semantic.length} 个结构变化`, `${semantic.length} ${semantic.length === 1 ? "structure change" : "structure changes"}`) });
     metrics.createSpan({
       cls: wave.severity === "danger"
         ? "is-danger"

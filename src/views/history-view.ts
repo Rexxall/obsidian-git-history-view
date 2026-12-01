@@ -417,11 +417,22 @@ export class GitNoteHistoryView extends ItemView {
           return;
         }
         if (this.currentContentMatch()) {
+          // Older versions not read yet may have it too: say so, and offer to read them.
+          const older = this.canReadOlder();
           this.renderState(
             container,
             "file-pen-line",
             tr("只在当前工作区找到", "Found only in the working copy"),
-            tr(`“${this.query}”尚未进入任何可读的 Git 版本。`, `"${this.query}" is not in any readable Git version yet.`)
+            older
+              ? tr(`最近 ${this.contentSearchScanned} 个版本里没有“${this.query}”，当前工作区里有；更早的版本还没读取。`, `"${this.query}" is in the working copy but not in the latest ${this.contentSearchScanned} versions; older versions have not been read yet.`)
+              : tr(`“${this.query}”尚未进入任何可读的 Git 版本。`, `"${this.query}" is not in any readable Git version yet.`),
+            older ? tr("读取更早的版本再搜", "Read older versions and search") : undefined,
+            older ? () => {
+              void this.loadExpandedMilestoneHistory().then(() => {
+                this.scheduleContentSearch();
+                this.render();
+              });
+            } : undefined
           );
           return;
         }
@@ -432,7 +443,7 @@ export class GitNoteHistoryView extends ItemView {
             "search",
             tr("搜索已停止", "Search stopped"),
             tr(`已检查 ${this.contentSearchScanned} / ${this.contentSearchTotal} 个版本，目前没有找到“${this.query}”。`, `Checked ${this.contentSearchScanned} of ${this.contentSearchTotal} versions; "${this.query}" not found so far.`),
-            tr("继续搜索", "Keep searching"),
+            tr("重新搜索", "Search again"),
             () => {
               this.scheduleContentSearch();
               this.render();
@@ -440,7 +451,7 @@ export class GitNoteHistoryView extends ItemView {
           );
           return;
         }
-        if (this.history?.hasMoreHistory && this.expandedMilestoneHistoryAttempted) {
+        if (this.query.length >= 2 && this.history?.hasMoreHistory && !this.canReadOlder()) {
           this.renderState(
             container,
             "search",
@@ -449,7 +460,7 @@ export class GitNoteHistoryView extends ItemView {
           );
           return;
         }
-        if (this.history?.hasMoreHistory) {
+        if (this.query.length >= 2 && this.canReadOlder()) {
           this.renderState(
             container,
             "search",
@@ -643,6 +654,11 @@ export class GitNoteHistoryView extends ItemView {
         this.render();
       }
     }
+  }
+
+  /** Older versions exist that the plugin could still read (it reads up to 1000 at once). */
+  private canReadOlder(): boolean {
+    return !!this.history?.hasMoreHistory && this.history.commits.length < 1000;
   }
 
   /** Stop reading versions but keep what was found and how far it got. */
@@ -982,7 +998,7 @@ export class GitNoteHistoryView extends ItemView {
     setIcon(title.createSpan(), "archive-restore");
     title.createSpan({ text: tr("当前历史列表外的里程碑", "Milestones outside the current list") });
     heading.createSpan({
-      text: tr(`${total} 个版本`, `${total} versions`)
+      text: tr(`${total} 个版本`, `${total} ${total === 1 ? "version" : "versions"}`)
     });
     if (total > 3 && !this.showNamedMilestonesOnly && !this.query) {
       const toggle = heading.createEl("button", {
@@ -1476,9 +1492,9 @@ export class GitNoteHistoryView extends ItemView {
         const failed = this.contentSearchFailed > 0 ? tr(` · ${this.contentSearchFailed} 个版本不可读`, ` · ${this.contentSearchFailed} versions unreadable`) : "";
         const working = currentMatch ? tr(" · 当前工作区命中", " · match in working copy") : "";
         const of = this.contentSearchStopped ? ` / ${this.contentSearchTotal}` : "";
-        const stopped = this.contentSearchStopped ? tr(" · 已停止", " · stopped") : this.history?.hasMoreHistory ? tr(" · 更早的版本未读取", " · older versions not read") : "";
+        const stopped = this.contentSearchStopped ? tr(" · 已停止", " · stopped") : this.canReadOlder() ? tr(" · 更早的版本未读取", " · older versions not read") : "";
         status.createSpan({
-          text: tr(`历史内容命中 ${this.contentSearchMatches.size} 个版本 · 已检查 ${this.contentSearchScanned}${of}${stopped}${working}${failed}`, `Past content matches in ${this.contentSearchMatches.size} versions · checked ${this.contentSearchScanned}${of}${stopped}${working}${failed}`)
+          text: tr(`历史内容命中 ${this.contentSearchMatches.size} 个版本 · 已检查 ${this.contentSearchScanned}${of}${stopped}${working}${failed}`, `Past content matches in ${this.contentSearchMatches.size} ${this.contentSearchMatches.size === 1 ? "version" : "versions"} · checked ${this.contentSearchScanned}${of}${stopped}${working}${failed}`)
         });
       }
     }
@@ -1494,7 +1510,7 @@ export class GitNoteHistoryView extends ItemView {
         this.followActiveNote = !this.followActiveNote;
         this.render();
       }));
-    menu.addItem(item => item.setTitle(tr("刷新", "Refresh")).setIcon("refresh-cw").onClick(() => void this.refresh()));
+    menu.addItem(item => item.setTitle(tr("刷新", "Refresh")).setIcon("refresh-cw").onClick(() => this.plugin.refreshOpenViews()));
     if (file && this.leaf.getRoot() !== this.app.workspace.rootSplit) {
       menu.addItem(item => item.setTitle(tr("在中央完整打开", "Open in the main area")).setIcon("panel-top-open").onClick(() => void this.plugin.activateHistoryInMain(file)));
     }
@@ -1674,14 +1690,17 @@ export class GitNoteHistoryView extends ItemView {
       const compareMilestone = actions.createEl("button", { text: tr("与最近里程碑比较", "Compare with latest milestone") });
       compareMilestone.addEventListener("click", () => void this.openAgainstWorking(latestMilestone.commit));
     }
-    const event = actions.createEl("button", { text: tr("查看本次工作", "View this work") });
-    event.addEventListener("click", () => void this.plugin.openWorkEvent({
-      repositoryRoot: this.history!.context.repositoryRoot,
-      anchorVaultPath: this.targetFile!.path,
-      source: { kind: "working" }
-    }));
-    const workspace = actions.createEl("button", { text: tr("未提交笔记", "Uncommitted note") });
-    workspace.addEventListener("click", () => void this.plugin.activateWorkspaceReview());
+    // Work events and the review inbox are lab views.
+    if (this.plugin.settings.showLabTools) {
+      const event = actions.createEl("button", { text: tr("查看本次工作", "View this work") });
+      event.addEventListener("click", () => void this.plugin.openWorkEvent({
+        repositoryRoot: this.history!.context.repositoryRoot,
+        anchorVaultPath: this.targetFile!.path,
+        source: { kind: "working" }
+      }));
+      const workspace = actions.createEl("button", { text: tr("未提交笔记", "Uncommitted note") });
+      workspace.addEventListener("click", () => void this.plugin.activateWorkspaceReview());
+    }
     if (this.history.status.conflicted) {
       const resolve = actions.createEl("button", { cls: "mod-warning", text: tr("解决冲突", "Resolve conflict") });
       resolve.addEventListener("click", () => void this.plugin.activateConflictResolver(this.targetFile));
@@ -2337,6 +2356,14 @@ export class GitNoteHistoryView extends ItemView {
   /** Ask for keyboard focus on the selected row; it is kept while the timeline loads. */
   focusTimeline(): void {
     this.rowFocusUntil = Date.now() + 2000;
+    // Clicking or tabbing elsewhere ends the wait: focus is never pulled back after the person moved it.
+    // Moving to another row keeps it; anything else (the search box, the note, a button) ends it.
+    const release = (event: FocusEvent) => {
+      if (event.relatedTarget instanceof HTMLElement && event.relatedTarget.classList.contains("git-note-history-row-trigger")) return;
+      this.rowFocusUntil = 0;
+      this.containerEl.removeEventListener("focusout", release);
+    };
+    this.containerEl.addEventListener("focusout", release);
     this.focusSelectedRow();
   }
 
@@ -2348,8 +2375,9 @@ export class GitNoteHistoryView extends ItemView {
   focusSelectedRow(tries = 20): void {
     const row = this.containerEl.querySelector<HTMLButtonElement>(".is-keyboard-selected .git-note-history-row-trigger");
     if (row) row.focus({ preventScroll: false });
-    // The timeline may still be loading right after the panel opens; wait for its first rows.
-    else if (tries > 0) window.setTimeout(() => this.focusSelectedRow(tries - 1), 100);
+    // The timeline may still be loading right after the panel opens; wait for its first rows,
+    // unless the person has moved on meanwhile.
+    else if (tries > 0 && Date.now() < this.rowFocusUntil) window.setTimeout(() => this.focusSelectedRow(tries - 1), 100);
   }
 
   private renderSkeleton(container: HTMLElement): void {
