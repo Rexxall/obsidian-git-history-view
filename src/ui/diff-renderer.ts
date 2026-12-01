@@ -1,4 +1,4 @@
-import { applyPatch, diffArrays, diffLines, diffWords, diffWordsWithSpace, structuredPatch } from "diff";
+import { applyPatch, diffArrays, diffLines, diffWordsWithSpace, structuredPatch } from "diff";
 import { joinParagraphs, paragraphTokens } from "../diff/paragraphs";
 import type { RecoveryPatchHunk } from "../recovery-basket/types";
 import { tr } from "../i18n";
@@ -353,7 +353,7 @@ function appendTextBlock(
   className: string,
   changeIndex?: number,
   landmark?: ChangeLandmark,
-  pair?: { other: string; side: "old" | "new" }
+  pair?: { other: string; side: "old" | "new"; ignoreWhitespace?: boolean }
 ): void {
   const block = container.createEl("pre", { cls: `git-note-history-diff-block ${className}` });
   if (changeIndex !== undefined) markChangeAnchor(block, changeIndex, landmark);
@@ -367,8 +367,8 @@ function appendTextBlock(
   mine.forEach((line, i) => {
     if (i > 0) block.appendText("\n");
     const other = theirs[i] ?? "";
-    if (pair.side === "old") renderWordLine(block, line, other, "old");
-    else renderWordLine(block, other, line, "new");
+    if (pair.side === "old") renderWordLine(block, line, other, "old", pair.ignoreWhitespace);
+    else renderWordLine(block, other, line, "new", pair.ignoreWhitespace);
   });
   if (value.endsWith("\n")) block.appendText("\n");
 }
@@ -547,7 +547,7 @@ export function renderUnifiedDiff(
       const partner = part.removed ? parts[index + 1] : parts[index - 1];
       const paired = partner && (part.removed ? partner.added : partner.removed)
         && splitDisplayLines(partner.value).length === splitDisplayLines(part.value).length
-        ? { other: partner.value, side: part.removed ? "old" as const : "new" as const }
+        ? { other: partner.value, side: part.removed ? "old" as const : "new" as const, ignoreWhitespace: options.ignoreWhitespace }
         : undefined;
       appendTextBlock(
         container,
@@ -574,12 +574,26 @@ let wordSegmenter: unknown;
  * plain word diff marks the whole paragraph; there the text is split with Intl.Segmenter, which
  * knows the words, and only the words that changed are marked.
  */
+// The two blocks of an edit ask for the same pair; each pair is worked out once.
+const wordPartsCache = new Map<string, ReturnType<typeof diffWordsWithSpace>>();
+
 function wordParts(oldLine: string, newLine: string) {
+  const cacheKey = `${oldLine}\u0000${newLine}`;
+  const cached = wordPartsCache.get(cacheKey);
+  if (cached) return cached;
+  if (wordPartsCache.size > 400) wordPartsCache.clear();
+  const parts = computeWordParts(oldLine, newLine);
+  wordPartsCache.set(cacheKey, parts);
+  return parts;
+}
+
+function computeWordParts(oldLine: string, newLine: string) {
   if (CJK.test(oldLine + newLine) && typeof Intl !== "undefined" && "Segmenter" in Intl) {
     // Typed loosely: the project's TypeScript library predates Intl.Segmenter; Obsidian's Chromium has it.
     const IntlWithSegmenter = Intl as unknown as { Segmenter: new (locale: string | undefined, options: { granularity: "word" }) => unknown };
     wordSegmenter ??= new IntlWithSegmenter.Segmenter(undefined, { granularity: "word" });
-    return diffWords(oldLine, newLine, { intlSegmenter: wordSegmenter });
+    // With spaces kept as they are, so a change in spacing still shows on each side.
+    return diffWordsWithSpace(oldLine, newLine, { intlSegmenter: wordSegmenter });
   }
   return diffWordsWithSpace(oldLine, newLine);
 }
@@ -588,12 +602,15 @@ function renderWordLine(
   container: HTMLElement,
   oldLine: string,
   newLine: string,
-  side: "old" | "new"
+  side: "old" | "new",
+  ignoreWhitespace = false
 ): void {
   for (const part of wordParts(oldLine, newLine)) {
     if (side === "old" && part.added) continue;
     if (side === "new" && part.removed) continue;
     const span = container.createSpan({ text: part.value });
+    // With whitespace ignored, a change that is only spaces is not marked.
+    if (ignoreWhitespace && !part.value.trim()) continue;
     if (side === "old" && part.removed) span.addClass("is-word-removed");
     if (side === "new" && part.added) span.addClass("is-word-added");
   }
@@ -787,8 +804,8 @@ export function renderSideBySideDiff(
     }
 
     if (row.kind === "changed") {
-      renderWordLine(oldCell, row.oldText, row.newText, "old");
-      renderWordLine(newCell, row.oldText, row.newText, "new");
+      renderWordLine(oldCell, row.oldText, row.newText, "old", options.ignoreWhitespace === true);
+      renderWordLine(newCell, row.oldText, row.newText, "new", options.ignoreWhitespace === true);
     } else {
       oldCell.setText(row.oldText);
       newCell.setText(row.newText);
