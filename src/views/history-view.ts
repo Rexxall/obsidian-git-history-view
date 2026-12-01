@@ -1,3 +1,5 @@
+import { RestorePreviewModal } from "../ui/restore-preview-modal";
+import { planPutBack } from "../restore/put-back";
 import {
   ItemView,
   Menu,
@@ -107,6 +109,10 @@ function errorMessage(error: unknown): string {
 function isInteractiveKeyboardTarget(target: EventTarget | null): boolean {
   return target instanceof Element
     && target.closest("input, textarea, button, a, select, [contenteditable='true']") !== null;
+}
+
+function truncate(text: string, length: number): string {
+  return text.length > length ? `${text.slice(0, length)}…` : text;
 }
 
 function statusLabel(history: GitFileHistory): string {
@@ -853,6 +859,12 @@ export class GitNoteHistoryView extends ItemView {
         void this.openVersionPair(firstSpan.introducedAfterKey!, firstSpan.firstKey);
       });
     }
+    // The text is gone now: put just that paragraph back where it was, after a preview, with undo.
+    if (!lifecycle.currentPresent && lastSpan.lastKey !== "working") {
+      const putBack = actions.createEl("button", { cls: "mod-cta", text: tr("放回这一句", "Put this back") });
+      setIcon(putBack.createSpan(), "undo-2");
+      putBack.addEventListener("click", () => void this.putBackFromTrail(lastSpan.lastKey));
+    }
     if (lastSpan.removedByKey) {
       const removed = actions.createEl("button", { text: tr("查看删除位置", "View where it was deleted") });
       setIcon(removed.createSpan(), "search-x");
@@ -860,6 +872,59 @@ export class GitNoteHistoryView extends ItemView {
         void this.openVersionPair(lastSpan.lastKey, lastSpan.removedByKey!);
       });
     }
+  }
+
+  private async putBackFromTrail(lastKey: string): Promise<void> {
+    const file = this.targetFile;
+    const history = this.history;
+    const commit = history?.commits.find((candidate) => candidate.hash === lastKey);
+    if (!file || !history || !commit) return;
+    const query = this.query;
+    let lastVersion = this.commitContents.get(commit.hash);
+    try {
+      lastVersion ??= await this.plugin.gitClient.getFileContent(history.context.repositoryRoot, commit.hash, commit.historicalPath);
+    } catch (error) {
+      new Notice(error instanceof Error ? error.message : String(error), 8000);
+      return;
+    }
+    const currentContent = await this.app.vault.read(file);
+    const result = planPutBack(lastVersion, currentContent, query);
+    if (!result.ok) {
+      new Notice({
+        "not-found": tr("在那一版里没找到这段话。", "That version does not have this text."),
+        "still-present": tr("这段话现在还在笔记里。", "The note still has this text."),
+        "no-place": tr("它原来前后的段落都已经不在了，没法确定放哪。请用“查看删除位置”自己挑。", "The paragraphs around it are gone, so its place is unclear. Use “View where it was deleted” to choose.")
+      }[result.reason], 8000);
+      return;
+    }
+    const { plan } = result;
+    const sourceLabel = `${commit.shortHash} · ${commit.subject || tr("无提交说明", "No commit message")}`;
+    const label = tr("放回删掉的一段", "Put back a deleted paragraph");
+    new RestorePreviewModal(this.app, {
+      file,
+      title: plan.anchor.text
+        ? tr(`放回到“${truncate(plan.anchor.text, 24)}”${plan.anchor.side === "after" ? "之后" : "之前"}`, `Put back ${plan.anchor.side} “${truncate(plan.anchor.text, 24)}”`)
+        : tr("放回到笔记末尾", "Put back at the end of the note"),
+      currentContent,
+      targetContent: plan.targetContent,
+      label,
+      sourceLabel,
+      scope: "paragraph",
+      confirmText: tr("确认放回", "Put it back"),
+      onConfirm: async () => {
+        try {
+          const changed = await this.plugin.restoreService.restore(file, plan.targetContent, {
+            label,
+            sourceLabel,
+            scope: "paragraph",
+            expectedCurrentContent: currentContent
+          });
+          if (changed) this.plugin.refreshOpenViews();
+        } catch (error) {
+          new Notice(error instanceof Error ? error.message : String(error), 8000);
+        }
+      }
+    }).open();
   }
 
   /** Pending review shows as one entry row above the list; setting or clearing the point lives in the "…" menu. */
