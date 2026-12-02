@@ -271,40 +271,37 @@
   background: var(--ap-fill);
 }
 
-/* The selected version is a solid accent row with white text, as in Finder. */
+/* The selected version: a light accent wash and a filled, larger dot on the timeline. The text keeps
+   its own colours, so the excerpt and its highlight stay as readable as on any other row, and the
+   one solid accent on screen stays the primary button. */
 .ap .git-note-history-commit.is-keyboard-selected,
 .ap .git-note-history-commit.is-keyboard-selected:hover {
-  background: var(--ap-accent);
-  color: var(--ap-on-accent);
+  background: color-mix(in srgb, var(--ap-accent) 10%, transparent);
+  color: var(--text-normal);
 }
 
-.ap .git-note-history-commit.is-keyboard-selected :is(.git-note-history-commit-subject, .git-note-history-commit-stats span, .clickable-icon) {
-  color: var(--ap-on-accent);
+.ap .git-note-history-commit.is-keyboard-selected .git-note-history-commit-subject {
+  color: var(--text-normal);
 }
 
-.ap .git-note-history-commit.is-keyboard-selected :is(.git-note-history-commit-meta, .git-note-history-commit-meta code) {
-  color: color-mix(in srgb, var(--ap-on-accent) 78%, transparent);
-}
-
-/* The content-search excerpt on the selected row stays readable on the accent. */
-.ap .git-note-history-commit.is-keyboard-selected .git-note-history-content-match {
-  color: color-mix(in srgb, var(--ap-on-accent) 82%, transparent);
+/* On the wash, secondary text moves a step toward the body colour and the search hit a step
+   toward the accent, so both keep their contrast. */
+.ap .git-note-history-commit.is-keyboard-selected :is(.git-note-history-commit-meta, .git-note-history-commit-meta code, .git-note-history-content-match) {
+  color: color-mix(in srgb, var(--gnh-muted) 55%, var(--text-normal));
 }
 
 .ap .git-note-history-commit.is-keyboard-selected .git-note-history-content-match mark {
-  background: rgb(255 255 255 / 0.22);
-  color: var(--ap-on-accent);
+  background: color-mix(in srgb, var(--ap-accent) 24%, transparent);
+  color: var(--text-normal);
 }
 
 .ap .git-note-history-commit.is-keyboard-selected .git-note-history-dot {
-  border-color: var(--ap-on-accent);
-  background: var(--ap-on-accent);
-  color: var(--ap-accent);
+  width: 12px;
+  height: 12px;
+  border-color: var(--ap-accent);
+  background: var(--ap-accent);
+  color: var(--ap-on-accent);
   box-shadow: none;
-}
-
-.ap .git-note-history-commit.is-keyboard-selected .clickable-icon:hover {
-  background: rgb(255 255 255 / 0.18);
 }
 
 /* Review entry row above the list. */
@@ -325,14 +322,14 @@
 .ap .git-note-history-commit.is-selected,
 .ap .git-note-history-commit.is-active,
 .ap .git-note-history-commit.is-compared {
-  background: var(--ap-accent);
-  color: var(--ap-on-accent);
+  background: color-mix(in srgb, var(--ap-accent) 10%, transparent);
+  color: var(--text-normal);
 }
 
 .ap .git-note-history-commit.is-selected .git-note-history-commit-meta,
 .ap .git-note-history-commit.is-active .git-note-history-commit-meta,
 .ap .git-note-history-commit.is-compared .git-note-history-commit-meta {
-  color: color-mix(in srgb, var(--ap-on-accent) 78%, transparent);
+  color: var(--ap-label-2);
 }
 
 .ap .git-note-history-commit-subject {
@@ -512,4 +509,40 @@
 @media (prefers-contrast: more) {
   .ap { --ap-label-3: var(--ap-label-2); }
   .ap .git-note-history-search input::placeholder { color: var(--ap-label-2); }
+}
+
+/* Dark mode lifts the accent, and white text on it falls to about 4.2:1. Solid accent buttons take
+   a step darker fill there so their labels clear 4.5:1. */
+.theme-dark :is(.ap, .modal.ap-modal) button:is(.mod-cta, .mod-warning, .git-note-history-restore-primary),
+.theme-dark :is(.ap, .modal.ap-modal) button:is(.mod-cta, .mod-warning, .git-note-history-restore-primary):hover,
+.theme-dark .ap .ap-btn.is-primary {
+  background: color-mix(in srgb, var(--ap-accent) 80%, black);
+}
+
+/* In dark mode the page colour is darker than the track, so the chosen segment read as a hole.
+   It takes a lighter fill instead, as in macOS. */
+.theme-dark .ap .git-note-history-version-mode-actions button:is(.is-active, [aria-pressed="true"]),
+.theme-dark .ap .git-note-history-detail-mode-group button.is-active,
+.theme-dark .ap .git-note-history-detail-context-group button.is-active,
+.theme-dark .ap.git-note-history-detail-view .git-note-history-detail-view-controls button.is-active {
+  background: color-mix(in srgb, var(--text-normal) 20%, var(--ap-page));
+}
+
+/* The version cards sit on a filled surface; their secondary text moves a step toward the body
+   colour there to keep 4.5:1. */
+.ap :is(.git-note-history-version-role, .git-note-history-version-position, .git-note-history-version-meta, .git-note-history-version-card-label > span) {
+  color: color-mix(in srgb, var(--gnh-muted) 80%, var(--text-normal));
+}
+
+/* A strong action that is not the screen's primary one: accent text on a light accent tint, so the
+   footer's solid button stays the only solid accent. */
+.ap button.git-note-history-icon-button.is-tinted {
+  background: color-mix(in srgb, var(--ap-accent) 12%, transparent);
+  box-shadow: none;
+  color: color-mix(in srgb, var(--ap-accent) 82%, var(--text-normal));
+  font-weight: 600;
+}
+
+.ap button.git-note-history-icon-button.is-tinted:hover {
+  background: color-mix(in srgb, var(--ap-accent) 18%, transparent);
 }

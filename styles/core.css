@@ -792,7 +792,8 @@ button.git-note-history-milestone-badge:hover {
 }
 
 .git-note-history-content-lifecycle-state.is-removed {
-  color: var(--gnh-del-text);
+  /* A step darker than the deletion red so the 12px label clears 4.5:1 on its tint. */
+  color: color-mix(in srgb, var(--gnh-del-text) 80%, var(--text-normal));
   background: var(--gnh-del-soft);
 }
 
@@ -1638,7 +1639,8 @@ button.git-note-history-milestone-badge:hover {
 .git-note-history-diff-block.is-removed {
   background: var(--gnh-del-soft);
   box-shadow: inset 2px 0 0 var(--gnh-del);
-  color: var(--gnh-muted);
+  /* Removed text stays readable on its tint; the red bar and the − already mark it as gone. */
+  color: color-mix(in srgb, var(--gnh-muted) 50%, var(--text-normal));
 }
 
 .git-note-history-diff-block.is-removed::before {

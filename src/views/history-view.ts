@@ -864,7 +864,7 @@ export class GitNoteHistoryView extends ItemView {
     const lastMatch = this.contentSearchMatches.get(lastSpan.lastKey);
     const bodyHasItNow = this.currentContentMatch()?.scope === "body";
     if (lastSpan.lastKey !== "working" && lastMatch?.scope === "body" && !bodyHasItNow) {
-      const putBack = iconButton(actions, tr("放回所在段落", "Restore this paragraph"), "undo-2", "mod-cta");
+      const putBack = iconButton(actions, tr("放回所在段落", "Restore this paragraph"), "undo-2", "is-tinted");
       putBack.addEventListener("click", () => void this.putBackFromTrail(lastSpan.lastKey));
     }
     if (lastSpan.removedByKey) {
