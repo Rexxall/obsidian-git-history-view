@@ -1,3 +1,4 @@
+import { iconButton } from "../ui/icon-button";
 import {
   ItemView,
   Notice,
@@ -435,8 +436,7 @@ export class GitKnowledgeTraceView extends ItemView {
     }
     const actions = header.createDiv({ cls: "git-knowledge-trace-header-actions" });
     if (this.setup) {
-      const configure = actions.createEl("button", { text: tr("修改条件", "Change the check") });
-      setIcon(configure.createSpan(), "sliders-horizontal");
+      const configure = iconButton(actions, tr("修改条件", "Change the check"), "sliders-horizontal");
       configure.disabled = this.loading;
       configure.addEventListener("click", () => this.openSetup());
     }

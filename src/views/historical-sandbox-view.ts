@@ -1,3 +1,4 @@
+import { iconButton } from "../ui/icon-button";
 import {
   ItemView,
   Notice,
@@ -252,8 +253,7 @@ export class GitHistoricalSandboxView extends ItemView {
 
     const actions = card.createDiv({ cls: "git-note-history-sandbox-actions" });
     if (inspection.availability === "ready") {
-      const firstOpen = actions.createEl("button", { text: tr("首次打开引导", "First-open guide") });
-      setIcon(firstOpen.createSpan(), "folder-open");
+      const firstOpen = iconButton(actions, tr("首次打开引导", "First-open guide"), "folder-open");
       firstOpen.addEventListener("click", () => {
         void this.plugin.guideFirstSandboxOpen(record);
       });
@@ -266,12 +266,10 @@ export class GitHistoricalSandboxView extends ItemView {
         void this.plugin.openRegisteredSandbox(record);
       });
       if (record.mode === "capsule") {
-        const edit = actions.createEl("button", { text: tr("升级为可编辑", "Make editable") });
-        setIcon(edit.createSpan(), "flask-conical");
+        const edit = iconButton(actions, tr("升级为可编辑", "Make editable"), "flask-conical");
         edit.addEventListener("click", () => this.confirmUpgrade(record));
       } else if (inspection.hasChanges) {
-        const exportPatch = actions.createEl("button", { text: tr("导出补丁", "Export patch") });
-        setIcon(exportPatch.createSpan(), "file-output");
+        const exportPatch = iconButton(actions, tr("导出补丁", "Export patch"), "file-output");
         exportPatch.addEventListener("click", () => {
           void this.plugin.exportHistoricalSandboxPatch(record.id)
             .then(async (result) => {

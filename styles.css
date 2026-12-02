@@ -609,7 +609,6 @@
 .git-note-history-commit-meta,
 .git-note-history-version-meta,
 .git-note-history-preview-meta,
-.git-note-history-diff-legend,
 .git-note-history-working-meta,
 .git-note-history-stored-milestone-meta,
 .git-note-history-time-machine-date,
@@ -2119,12 +2118,6 @@ button.git-note-history-milestone-badge:hover {
 
 /* Unified diff. */
 
-.git-note-history-diff-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--size-4-3);
-  margin-bottom: var(--size-4-2);
-}
 
 .git-note-history-diff-block {
   position: relative;
@@ -3515,6 +3508,65 @@ button.git-note-history-impact-row:hover {
 
 /* Journal look: the header keeps its glass but drops the hairline at its lower edge. */
 .ap.ap-look-journal .git-note-history-header { box-shadow: none; }
+
+/* Buttons with an icon: icon first, centred with the text on one line. */
+button.git-note-history-icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.git-note-history-icon-button-icon {
+  display: inline-flex;
+  flex: none;
+}
+
+.git-note-history-icon-button-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+.git-note-history-icon-button-text {
+  line-height: 1;
+}
+
+/* Content trail: the icon a step away from its title; actions in one even column. */
+.git-note-history-content-lifecycle-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.git-note-history-content-lifecycle-icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--gnh-muted);
+}
+
+.git-note-history-content-lifecycle-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+.git-note-history-content-lifecycle-actions {
+  display: grid;
+  grid-template-columns: 1fr;
+}
+
+.git-note-history-content-lifecycle-actions button.git-note-history-icon-button {
+  justify-content: flex-start;
+  width: 100%;
+  height: 30px;
+}
+
+.git-note-history-content-lifecycle-actions .git-note-history-icon-button-text {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
 
 /* ===== styles/lab.css ===== */
 
@@ -9133,6 +9185,16 @@ button.git-note-history-graph-machine-relation:hover {
   color: color-mix(in srgb, var(--ap-on-accent) 78%, transparent);
 }
 
+/* The content-search excerpt on the selected row stays readable on the accent. */
+.ap .git-note-history-commit.is-keyboard-selected .git-note-history-content-match {
+  color: color-mix(in srgb, var(--ap-on-accent) 82%, transparent);
+}
+
+.ap .git-note-history-commit.is-keyboard-selected .git-note-history-content-match mark {
+  background: rgb(255 255 255 / 0.22);
+  color: var(--ap-on-accent);
+}
+
 .ap .git-note-history-commit.is-keyboard-selected .git-note-history-dot {
   border-color: var(--ap-on-accent);
   background: var(--ap-on-accent);
@@ -9272,9 +9334,6 @@ button.git-note-history-graph-machine-relation:hover {
   color: var(--ap-label-2);
 }
 
-.ap .git-note-history-diff-legend {
-  font: var(--ap-caption);
-}
 
 .ap .git-note-history-diff-block {
   border-radius: 6px;

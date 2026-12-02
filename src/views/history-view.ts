@@ -1,3 +1,4 @@
+import { iconButton } from "../ui/icon-button";
 import { RestorePreviewModal } from "../ui/restore-preview-modal";
 import { planPutBack } from "../restore/put-back";
 import {
@@ -815,7 +816,7 @@ export class GitNoteHistoryView extends ItemView {
     const card = container.createDiv({ cls: "git-note-history-content-lifecycle" });
     const heading = card.createDiv({ cls: "git-note-history-content-lifecycle-heading" });
     const title = heading.createDiv({ cls: "git-note-history-content-lifecycle-title" });
-    setIcon(title.createSpan(), "route");
+    setIcon(title.createSpan({ cls: "git-note-history-content-lifecycle-icon" }), "route");
     title.createSpan({ text: tr("内容轨迹", "Content trail") });
     heading.createSpan({
       cls: `git-note-history-content-lifecycle-state ${lifecycle.currentPresent ? "is-present" : "is-removed"}`,
@@ -853,8 +854,7 @@ export class GitNoteHistoryView extends ItemView {
 
     const actions = card.createDiv({ cls: "git-note-history-content-lifecycle-actions" });
     if (firstSpan.introducedAfterKey) {
-      const introduced = actions.createEl("button", { text: tr("查看首次加入", "View first addition") });
-      setIcon(introduced.createSpan(), "git-compare-arrows");
+      const introduced = iconButton(actions, tr("查看首次加入", "View first addition"), "git-compare-arrows");
       introduced.addEventListener("click", () => {
         void this.openVersionPair(firstSpan.introducedAfterKey!, firstSpan.firstKey);
       });
@@ -864,13 +864,11 @@ export class GitNoteHistoryView extends ItemView {
     const lastMatch = this.contentSearchMatches.get(lastSpan.lastKey);
     const bodyHasItNow = this.currentContentMatch()?.scope === "body";
     if (lastSpan.lastKey !== "working" && lastMatch?.scope === "body" && !bodyHasItNow) {
-      const putBack = actions.createEl("button", { cls: "mod-cta", text: tr("放回所在段落", "Restore this paragraph") });
-      setIcon(putBack.createSpan(), "undo-2");
+      const putBack = iconButton(actions, tr("放回所在段落", "Restore this paragraph"), "undo-2", "mod-cta");
       putBack.addEventListener("click", () => void this.putBackFromTrail(lastSpan.lastKey));
     }
     if (lastSpan.removedByKey) {
-      const removed = actions.createEl("button", { text: tr("查看删除位置", "View where it was deleted") });
-      setIcon(removed.createSpan(), "search-x");
+      const removed = iconButton(actions, tr("查看删除位置", "View where it was deleted"), "search-x");
       removed.addEventListener("click", () => {
         void this.openVersionPair(lastSpan.lastKey, lastSpan.removedByKey!);
       });

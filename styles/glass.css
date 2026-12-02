@@ -286,6 +286,16 @@
   color: color-mix(in srgb, var(--ap-on-accent) 78%, transparent);
 }
 
+/* The content-search excerpt on the selected row stays readable on the accent. */
+.ap .git-note-history-commit.is-keyboard-selected .git-note-history-content-match {
+  color: color-mix(in srgb, var(--ap-on-accent) 82%, transparent);
+}
+
+.ap .git-note-history-commit.is-keyboard-selected .git-note-history-content-match mark {
+  background: rgb(255 255 255 / 0.22);
+  color: var(--ap-on-accent);
+}
+
 .ap .git-note-history-commit.is-keyboard-selected .git-note-history-dot {
   border-color: var(--ap-on-accent);
   background: var(--ap-on-accent);
@@ -425,9 +435,6 @@
   color: var(--ap-label-2);
 }
 
-.ap .git-note-history-diff-legend {
-  font: var(--ap-caption);
-}
 
 .ap .git-note-history-diff-block {
   border-radius: 6px;

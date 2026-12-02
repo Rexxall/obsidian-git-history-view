@@ -510,11 +510,6 @@ export function renderUnifiedDiff(
     renderNoChanges(container, options);
     return;
   }
-  container.createDiv({
-    cls: "git-note-history-diff-legend",
-    text: tr("− 左侧版本　＋右侧版本；颜色之外同时保留符号提示", "− left version   + right version; symbols are shown as well as colour")
-  });
-
   const parts = diffLines(historicalDisplay, currentDisplay, { ignoreWhitespace: options.ignoreWhitespace });
   // Blank lines may be hidden here, so landmarks carry text; the line number is only a rough hint.
   const landmarks: ChangeLandmark[] = [];
