@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.14.0 — 2026-12-03
+
+- **Put back a deleted sentence from the content trail:** a sentence you deleted goes back to its old place. Put-back works by Markdown block, so code blocks, lists and headings come back whole, and it stops if part of the text is still there.
+- **Restore each change on its own:** every change you see in the compare is its own block, labelled with what comes back and what goes, instead of Git's patch chunks that could also remove a newer ending. Line endings, final newlines and spaces are kept exactly, and if the note was edited after the compare opened, restoring stops and asks you to refresh first.
+- **Word marks in Chinese and Japanese:** changed words are marked inside CJK lines, in the single column too, and space-only changes stay unmarked when whitespace is ignored.
+- **Search says how far it got:** a stopped search keeps its progress (*checked x of y*), and when older versions were not read it says so and offers to read up to 1,000 versions.
+- **The status bar keeps up** with commits made in a terminal or another app, after renames and after refresh, and keeps watching after Git rewrites its log (`git gc`).
+- **Keyboard:** opening history on purpose focuses the timeline, the arrow keys move through its rows, and focus is not pulled back once you click elsewhere.
+- **Lab tools stay out of sight while they are off,** in menus, commands, the compare and the ribbon. *Copy version link* is in the default menu.
+- **Clearer words:** conflict columns are named by branch (*current branch* / *merged in*), a branch with no upstream shows "—" instead of "0 local only", *This week* is now *Last 7 days*, and English plurals and the undo notice read correctly. The READMEs cover save-as-copy, Git notes in version annotations and the commit watch.
+- **Easier to read:** the selected version has a light wash and a filled dot, there is one solid accent per screen, icons sit before button text, low-contrast text is lifted, and the diff legend is gone.
+
 ## 0.13.0 — 2026-11-24
 
 - **Serif numbers** (on by default): month headings in the timeline read 2026.10 in Didot italic, Georgia where Didot is missing; *Today*, *This week* and *This month* stay as words. Turn it off in settings.
