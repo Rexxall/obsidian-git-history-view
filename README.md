@@ -24,6 +24,12 @@ No Git yet? Run **See an example (no repository needed)** from the command palet
 
 Something not working? [Copy a fix-it prompt](docs/troubleshooting.md) for your AI assistant.
 
+## Use it from your AI agent
+
+[`skills/git-note-history/`](skills/git-note-history/) contains instructions for using this plugin from an agent.
+Copy the whole folder into `~/.claude/skills/` for Claude Code or `~/.codex/skills/` for Codex.
+In Obsidian desktop, enable **Settings → General → Command line interface**.
+
 ## Everything else
 
 <details>
