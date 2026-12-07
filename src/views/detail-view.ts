@@ -133,7 +133,7 @@ class VersionPickerModal extends FuzzySuggestModal<VersionReference> {
     private readonly onChoose: (reference: VersionReference) => void
   ) {
     super(app);
-    this.modalEl.addClass("ap", "ap-modal");
+    this.modalEl.addClass("ap", "ap-modal", "gnh-modal");
     this.setPlaceholder(tr(`搜索并选择${sideLabel}…`, `Search and choose the ${sideLabel}…`));
   }
 
@@ -371,7 +371,7 @@ export class GitHistoryDetailView extends ItemView {
   private render(): void {
     const container = this.contentEl;
     container.empty();
-    container.addClass("ap", "ap-view", "git-note-history-detail-view");
+    container.addClass("ap", "gnh-view", "ap-view", "git-note-history-detail-view");
     container.toggleClass("is-compact", this.plugin.settings.density === "compact");
     container.toggleClass("is-focus", this.focusMode);
 

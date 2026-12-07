@@ -179,7 +179,7 @@ export class GitKnowledgeGraphView extends ItemView {
   private render(): void {
     const container = this.contentEl;
     container.empty();
-    container.addClass("ap", "git-note-history-graph-machine");
+    container.addClass("ap", "gnh-view", "git-note-history-graph-machine");
     this.renderHeader(container);
     if (!this.file) {
       this.renderEmpty(container, "file-text", tr("请先打开一篇 Markdown 笔记", "Open a Markdown note first"));

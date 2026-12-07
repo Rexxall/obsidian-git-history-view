@@ -37,7 +37,7 @@ export class BlockAgeModal extends Modal {
   }
 
   onOpen(): void {
-    this.modalEl.addClass("ap", "ap-modal", "git-note-history-block-age-modal");
+    this.modalEl.addClass("ap", "ap-modal", "gnh-modal", "git-note-history-block-age-modal");
     this.setTitle(tr(`内容年龄镜头 · ${this.file.basename}`, `Content age lens · ${this.file.basename}`));
     const intro = this.contentEl.createDiv({ cls: "git-note-history-block-age-intro" });
     setIcon(intro.createSpan(), "scan-eye");

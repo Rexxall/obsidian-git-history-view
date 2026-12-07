@@ -34,7 +34,7 @@ export class ReviewAnnotationModal extends Modal {
   }
 
   onOpen(): void {
-    this.modalEl.addClass("ap", "ap-modal");
+    this.modalEl.addClass("ap", "ap-modal", "gnh-modal");
     this.setTitle(this.current ? tr("编辑版本批注", "Edit version note") : tr("添加版本批注", "Add version note"));
     this.contentEl.createDiv({
       cls: "git-review-annotation-target",

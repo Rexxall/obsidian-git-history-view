@@ -32,7 +32,7 @@
 /* Buttons are capsules; icon buttons are soft squares. */
 .ap.git-note-history-view button:where(:not(.clickable-icon, .git-note-history-row-trigger, .git-note-history-time-machine-title, .git-note-history-path-disclosure, .ap-seg > button, .ap-disclosure-row)),
 .ap.git-note-history-detail-view button:where(:not(.clickable-icon, .git-note-history-version-chooser)),
-.modal.ap-modal button:where(:not(.clickable-icon, .modal-close-button)) {
+.modal.ap-modal:where(.gnh-modal) button:where(:not(.clickable-icon, .modal-close-button)) {
   border: 0;
   border-radius: var(--ap-r-pill);
   padding-inline: 14px;
@@ -45,21 +45,21 @@
 
 .ap.git-note-history-view button:where(:not(.clickable-icon, .git-note-history-row-trigger, .git-note-history-time-machine-title, .ap-seg > button, .ap-disclosure-row)):hover,
 .ap.git-note-history-detail-view button:where(:not(.clickable-icon, .git-note-history-version-chooser)):hover,
-.modal.ap-modal button:where(:not(.clickable-icon, .modal-close-button)):hover {
+.modal.ap-modal:where(.gnh-modal) button:where(:not(.clickable-icon, .modal-close-button)):hover {
   background: var(--ap-fill-strong);
 }
 
 .ap.git-note-history-view button:where(:not(.clickable-icon, .git-note-history-row-trigger, .ap-seg > button, .ap-disclosure-row)):active,
 .ap.git-note-history-detail-view button:where(:not(.clickable-icon)):active,
-.modal.ap-modal button:where(:not(.clickable-icon, .modal-close-button)):active {
+.modal.ap-modal:where(.gnh-modal) button:where(:not(.clickable-icon, .modal-close-button)):active {
   transform: scale(0.96);
 }
 
 .ap.git-note-history-view button.mod-cta,
 .ap.git-note-history-detail-view button.mod-cta,
 .ap.git-note-history-detail-view button.git-note-history-restore-primary,
-.modal.ap-modal button.mod-cta,
-.modal.ap-modal button.mod-warning {
+.modal.ap-modal:where(.gnh-modal) button.mod-cta,
+.modal.ap-modal:where(.gnh-modal) button.mod-warning {
   background: var(--ap-accent);
   color: var(--ap-on-accent);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.25);
@@ -67,14 +67,14 @@
 
 .ap.git-note-history-view button.mod-cta:hover,
 .ap.git-note-history-detail-view button.git-note-history-restore-primary:hover,
-.modal.ap-modal button.mod-cta:hover,
-.modal.ap-modal button.mod-warning:hover {
+.modal.ap-modal:where(.gnh-modal) button.mod-cta:hover,
+.modal.ap-modal:where(.gnh-modal) button.mod-warning:hover {
   background: color-mix(in srgb, var(--ap-accent) 88%, black);
 }
 
 /* Destructive buttons (setWarning) only turn their text red. */
-.modal.ap-modal button.mod-destructive,
-.ap.ap-settings button.mod-destructive,
+.modal.ap-modal:where(.gnh-modal) button.mod-destructive,
+.ap.ap-settings:where(.gnh-view) button.mod-destructive,
 .ap .git-note-history-danger {
   background: var(--ap-fill);
   color: var(--ap-bad);
@@ -439,22 +439,22 @@
 
 /* ---------------------------------------------------------------- modals */
 
-.modal.ap-modal .git-note-history-restore-summary,
-.modal.ap-modal .git-note-history-restore-preview,
-.modal.ap-modal .git-note-history-paragraph-match {
+.modal.ap-modal:where(.gnh-modal) .git-note-history-restore-summary,
+.modal.ap-modal:where(.gnh-modal) .git-note-history-restore-preview,
+.modal.ap-modal:where(.gnh-modal) .git-note-history-paragraph-match {
   border: 0;
   border-radius: var(--ap-r-group);
   background: color-mix(in srgb, var(--text-normal) 5%, transparent);
 }
 
-.modal.ap-modal .modal-button-container,
-.modal.ap-modal .git-note-history-modal-actions {
+.modal.ap-modal:where(.gnh-modal) .modal-button-container,
+.modal.ap-modal:where(.gnh-modal) .git-note-history-modal-actions {
   gap: var(--ap-s2);
 }
 
-.modal.ap-modal input[type="text"],
-.modal.ap-modal textarea,
-.modal.ap-modal select {
+.modal.ap-modal:where(.gnh-modal) input[type="text"],
+.modal.ap-modal:where(.gnh-modal) textarea,
+.modal.ap-modal:where(.gnh-modal) select {
   border-radius: var(--ap-r-field);
 }
 
@@ -462,12 +462,12 @@
 
 /* Obsidian 1.13 spaces and rounds every setting row on its own; the kit joins
    the rows between two headings into one group, so take those back. */
-.ap.ap-settings :where(.setting-item) {
+.ap.ap-settings:where(.gnh-view) :where(.setting-item) {
   margin-block: 0;
   border-radius: 0;
 }
 
-.ap.ap-settings .setting-item-heading {
+.ap.ap-settings:where(.gnh-view) .setting-item-heading {
   margin-top: var(--ap-s2);
   border: 0;
   box-shadow: none;
@@ -499,7 +499,7 @@
 }
 
 /* Restoring can always be undone, so its confirm button stays the primary action. */
-.modal.ap-modal.git-note-history-restore-preview-modal button.mod-cta {
+.modal.ap-modal:where(.gnh-modal).git-note-history-restore-preview-modal button.mod-cta {
   background: var(--ap-accent);
   color: var(--ap-on-accent);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.25);
@@ -513,8 +513,8 @@
 
 /* Dark mode lifts the accent, and white text on it falls to about 4.2:1. Solid accent buttons take
    a step darker fill there so their labels clear 4.5:1. */
-.theme-dark :is(.ap, .modal.ap-modal) button:is(.mod-cta, .mod-warning, .git-note-history-restore-primary),
-.theme-dark :is(.ap, .modal.ap-modal) button:is(.mod-cta, .mod-warning, .git-note-history-restore-primary):hover,
+.theme-dark :is(.ap, .modal.ap-modal):where(.gnh-view, .gnh-modal) button:is(.mod-cta, .mod-warning, .git-note-history-restore-primary),
+.theme-dark :is(.ap, .modal.ap-modal):where(.gnh-view, .gnh-modal) button:is(.mod-cta, .mod-warning, .git-note-history-restore-primary):hover,
 .theme-dark .ap .ap-btn.is-primary {
   background: color-mix(in srgb, var(--ap-accent) 80%, black);
 }

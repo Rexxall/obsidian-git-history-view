@@ -120,7 +120,7 @@ export class KnowledgeTraceSetupModal extends Modal {
   }
 
   onOpen(): void {
-    this.modalEl.addClass("ap", "ap-modal", "git-knowledge-trace-setup-modal");
+    this.modalEl.addClass("ap", "ap-modal", "gnh-modal", "git-knowledge-trace-setup-modal");
     this.setTitle(tr("追踪知识变化边界", "Trace when knowledge changed"));
 
     const intro = this.contentEl.createDiv({

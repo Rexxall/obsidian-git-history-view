@@ -45,7 +45,7 @@ export class LineHistoryModal extends Modal {
   }
 
   onOpen(): void {
-    this.modalEl.addClass("ap", "ap-modal", "git-note-history-paragraph-modal");
+    this.modalEl.addClass("ap", "ap-modal", "gnh-modal", "git-note-history-paragraph-modal");
     this.setTitle(tr(`段落历史 · 第 ${this.startLine}–${this.endLine} 行`, `Paragraph history · lines ${this.startLine}–${this.endLine}`));
     if (this.selectedText) {
       const quote = this.contentEl.createEl("pre", { cls: "git-note-history-line-selection" });

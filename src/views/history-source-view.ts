@@ -133,7 +133,7 @@ export class GitHistorySourceView extends ItemView {
   private render(): void {
     const container = this.contentEl;
     container.empty();
-    container.addClass("ap", "git-note-history-source-view");
+    container.addClass("ap", "gnh-view", "git-note-history-source-view");
     this.renderHeader(container);
 
     if (!this.targetFile) {

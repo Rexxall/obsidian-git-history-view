@@ -194,7 +194,7 @@ export class GitProvenanceLensView extends ItemView {
   private render(): void {
     const container = this.contentEl;
     container.empty();
-    container.addClass("ap", "git-provenance-lens-view");
+    container.addClass("ap", "gnh-view", "git-provenance-lens-view");
     const header = container.createDiv({ cls: "git-provenance-lens-header" });
     const title = header.createDiv();
     title.createDiv({ cls: "git-provenance-lens-eyebrow", text: tr("临时只读镜头 · Esc 退出", "Temporary read-only lens · Esc to leave") });

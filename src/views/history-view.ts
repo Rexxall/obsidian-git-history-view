@@ -355,7 +355,7 @@ export class GitNoteHistoryView extends ItemView {
       || Date.now() < this.rowFocusUntil;
     if (rowHadFocus) this.refocusRowSoon();
     container.empty();
-    container.addClass("ap", "ap-view", "git-note-history-view");
+    container.addClass("ap", "gnh-view", "ap-view", "git-note-history-view");
     container.toggleClass("is-compact", this.plugin.settings.density === "compact");
     container.toggleClass("ap-signed", this.plugin.settings.serifNumbers);
     container.toggleClass("ap-look-journal", this.plugin.settings.look === "journal");

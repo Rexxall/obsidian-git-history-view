@@ -75,7 +75,7 @@ export class GitReviewAnnotationsView extends ItemView {
   private render(): void {
     const container = this.contentEl;
     container.empty();
-    container.addClass("ap", "git-review-annotations-view");
+    container.addClass("ap", "gnh-view", "git-review-annotations-view");
     const header = container.createDiv({ cls: "git-review-annotations-header" });
     const title = header.createDiv();
     title.createDiv({ cls: "git-review-annotations-eyebrow", text: tr("本地审阅层 · 不改正文与 commit", "Local review layer · text and commits unchanged") });

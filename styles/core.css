@@ -109,7 +109,7 @@
   white-space: nowrap;
 }
 
-.is-added,
+:where(.gnh-view, .gnh-modal) .is-added,
 .git-note-history-commit-stats .is-added,
 .git-note-history-working-meta .is-added,
 .git-note-history-impact-stats .is-added,
@@ -118,7 +118,7 @@
   color: var(--gnh-add-text);
 }
 
-.is-removed,
+:where(.gnh-view, .gnh-modal) .is-removed,
 .git-note-history-commit-stats .is-removed,
 .git-note-history-working-meta .is-removed,
 .git-note-history-impact-stats .is-removed,
@@ -1674,13 +1674,13 @@ button.git-note-history-milestone-badge:hover {
   color: var(--gnh-ink);
 }
 
-.is-word-added {
+:where(.gnh-view, .gnh-modal) .is-word-added {
   background: color-mix(in srgb, var(--gnh-add) 28%, transparent);
   border-radius: 2px;
 }
 
 /* The strike is a 1px gradient line so it can keep the red tint without text-decoration-color. */
-.is-word-removed {
+:where(.gnh-view, .gnh-modal) .is-word-removed {
   background:
     linear-gradient(color-mix(in srgb, var(--gnh-del) 70%, transparent), color-mix(in srgb, var(--gnh-del) 70%, transparent)) 0 52% / 100% 1px no-repeat,
     color-mix(in srgb, var(--gnh-del) 24%, transparent);

@@ -37,7 +37,7 @@ export const DEFAULT_SETTINGS: GitNoteHistorySettings = {
 export class GitNoteHistorySettingTab extends PluginSettingTab {
   constructor(app: App, private readonly plugin: GitNoteHistoryPlugin) {
     super(app, plugin);
-    this.containerEl.addClass("ap", "ap-settings", "git-note-history-settings");
+    this.containerEl.addClass("ap", "gnh-view", "ap-settings", "git-note-history-settings");
   }
 
   getSettingDefinitions(): SettingDefinitionItem[] {

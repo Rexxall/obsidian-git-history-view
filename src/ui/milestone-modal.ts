@@ -48,7 +48,7 @@ export class VersionMilestoneModal extends Modal {
   }
 
   onOpen(): void {
-    this.modalEl.addClass("ap", "ap-modal");
+    this.modalEl.addClass("ap", "ap-modal", "gnh-modal");
     this.setTitle(this.current ? tr("编辑里程碑", "Edit milestone") : tr("命名这个版本", "Name this version"));
     this.contentEl.createDiv({
       cls: "git-note-history-milestone-intro",

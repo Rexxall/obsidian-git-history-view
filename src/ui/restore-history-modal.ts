@@ -20,7 +20,7 @@ export class RestoreHistoryModal extends Modal {
   }
 
   onOpen(): void {
-    this.modalEl.addClass("ap", "ap-modal", "git-note-history-restore-history-modal");
+    this.modalEl.addClass("ap", "ap-modal", "gnh-modal", "git-note-history-restore-history-modal");
     this.setTitle(tr("恢复历史与撤销栈", "Restore history and undo stack"));
     const stack = this.plugin.restoreService.getUndoStack();
     const intro = this.contentEl.createDiv({ cls: "git-note-history-restore-history-intro" });

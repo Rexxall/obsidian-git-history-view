@@ -250,7 +250,7 @@ export class GitWorkEventView extends ItemView {
     this.filterTimer = null;
     const container = this.contentEl;
     container.empty();
-    container.addClass("ap", "git-work-event-view");
+    container.addClass("ap", "gnh-view", "git-work-event-view");
     container.toggleClass("is-narrow", this.narrow);
     container.toggleClass("is-detail-open", this.detailOpen);
     this.renderHeader(container);

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.14.1 — unreleased
+
+- **Other plugins' dialogs keep their own buttons.** With Git Note History installed, a destructive button in another plugin's dialog (for example *Use new default (replaces your text)* in AI Assistant Suite) could turn into the same solid accent button as the safe choice next to it. Git Note History's styles now apply only to its own views, dialogs and settings; its own dialogs look the same as before.
+
 ## 0.14.0 — 2026-12-03
 
 - **Put back a deleted sentence from the content trail:** a sentence you deleted goes back to its old place. Put-back works by Markdown block, so code blocks, lists and headings come back whole, and it stops if part of the text is still there.

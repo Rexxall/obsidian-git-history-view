@@ -38,7 +38,7 @@ export class HistoryDemoModal extends Modal {
   }
 
   onOpen(): void {
-    this.modalEl.addClass("ap", "ap-modal", "git-note-history-demo");
+    this.modalEl.addClass("ap", "ap-modal", "gnh-modal", "git-note-history-demo");
     this.setTitle(tr("示例：一篇笔记的三个版本", "Example: three versions of one note"));
     this.render();
   }
