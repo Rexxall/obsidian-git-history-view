@@ -62,7 +62,8 @@ export function readableLine(line: string): string {
 function nearestHeading(lines: string[], from: number, bodyStart: number): string | undefined {
   for (let index = Math.min(from, lines.length - 1); index >= bodyStart; index -= 1) {
     const match = HEADING.exec(lines[index]!);
-    if (match) return readableLine(lines[index]!) || undefined;
+    // A level-one heading is usually the note's own title, which the sidebar already shows.
+    if (match) return match[1]!.length > 1 ? readableLine(lines[index]!) || undefined : undefined;
   }
   return undefined;
 }

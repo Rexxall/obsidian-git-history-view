@@ -21,7 +21,7 @@ describe("changeExcerpt", () => {
   it("works on Chinese and Japanese text and keeps it whole", () => {
     const older = "# 读书笔记\n\n- 今天读了《雪国》。\n";
     const newer = "# 读书笔记\n\n- 今天读了《雪国》。\n- 把“物哀”这个词单独记下来。\n";
-    expect(changeExcerpt(older, newer)).toMatchObject({ kind: "added", text: "把“物哀”这个词单独记下来。", heading: "读书笔记" });
+    expect(changeExcerpt(older, newer)).toEqual({ kind: "added", text: "把“物哀”这个词单独记下来。", heading: undefined });
   });
 
   it("names the properties when only the frontmatter changed", () => {
