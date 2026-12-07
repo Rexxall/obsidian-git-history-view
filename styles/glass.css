@@ -344,6 +344,18 @@
   font: 500 11px/14px var(--ap-font-round);
 }
 
+.gnh-view.ap .git-note-history-change-line.is-title {
+  font: 500 13px/18px var(--ap-font);
+}
+
+.gnh-view.ap .git-note-history-change-line:not(.is-title) {
+  font: var(--ap-subhead);
+}
+
+.gnh-view.ap .git-note-history-commit.is-keyboard-selected .git-note-history-change-line.is-title:is(.is-added, .is-removed) {
+  color: var(--text-normal);
+}
+
 .ap .git-note-history-dot {
   box-shadow: 0 0 0 2px var(--ap-page);
 }

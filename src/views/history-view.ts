@@ -63,6 +63,7 @@ import {
   isHistoryRowActivationKey
 } from "../history/version-navigation";
 import { remapVaultPath } from "../persistence/plugin-data";
+import { changeExcerpt, isGenericSubject, type ChangeExcerpt } from "../history/change-excerpt";
 
 export const GIT_NOTE_HISTORY_VIEW_TYPE = "git-note-history-view";
 
@@ -72,6 +73,25 @@ function formatCommitTime(value: string, includeDate = false): string {
   return new Intl.DateTimeFormat(undefined, includeDate
     ? { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }
     : { hour: "2-digit", minute: "2-digit" }).format(date);
+}
+
+/** Row time: just the time today and yesterday (the group heading says the day), the date and time otherwise. */
+function formatRowTime(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  const now = new Date();
+  const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const startTarget = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+  return formatCommitTime(value, startToday - startTarget > 86_400_000);
+}
+
+function changeExcerptText(excerpt: ChangeExcerpt): string {
+  switch (excerpt.kind) {
+    case "properties": return excerpt.text ? tr(`属性 ${excerpt.text}`, `Properties: ${excerpt.text}`) : tr("属性", "Properties");
+    case "created": return excerpt.text ? tr(`新建 · ${excerpt.text}`, `New · ${excerpt.text}`) : tr("新建", "New");
+    case "blank": return tr("只改了空行或格式", "Blank lines or formatting only");
+    default: return excerpt.text;
+  }
 }
 
 function dateGroup(value: string): string {
@@ -197,6 +217,8 @@ export class GitNoteHistoryView extends ItemView {
   private pathTransitions: PathTransition[] = [];
   private currentContent = "";
   private currentFingerprint = "";
+  private changeExcerpts = new Map<string, ChangeExcerpt>();
+  private restoreButton: HTMLButtonElement | null = null;
   private refiningGroups = false;
   private expandingMilestoneHistory = false;
   private milestoneExpansionGeneration = 0;
@@ -559,8 +581,65 @@ export class GitNoteHistoryView extends ItemView {
     const restore = bar.createEl("button", { cls: "mod-cta", text: tr("恢复这一版", "Restore this version") });
     restore.addEventListener("click", () => {
       const commit = this.selectedTimelineCommit();
-      if (commit) void this.restoreFromTimeline(commit);
+      if (commit && !this.isSameAsCurrent(commit)) void this.restoreFromTimeline(commit);
     });
+    this.restoreButton = restore;
+    this.syncActionBar();
+  }
+
+  /** Restoring a version that already matches the note would change nothing, so the button says so instead. */
+  private syncActionBar(): void {
+    const restore = this.restoreButton;
+    if (!restore?.isConnected) return;
+    const commit = this.selectedTimelineCommit();
+    const same = !!commit && this.isSameAsCurrent(commit);
+    restore.disabled = same;
+    restore.toggleClass("mod-cta", !same);
+    restore.setText(same ? tr("和现在一样", "Same as now") : tr("恢复这一版", "Restore this version"));
+    if (same) restore.setAttribute("aria-label", tr("这一版和笔记现在的内容一样，恢复不会改变任何东西", "This version matches the note as it is now; restoring it would change nothing"));
+    else restore.removeAttribute("aria-label");
+  }
+
+  private isSameAsCurrent(commit: GitCommitVersion): boolean {
+    const content = this.commitContents.get(commit.hash);
+    return content !== undefined && content === this.currentContent;
+  }
+
+  /**
+   * What the versions from `oldest` up to `newest` changed in this note, from the text already read for
+   * grouping; null while either side is still being read.
+   */
+  private changeExcerptFor(newest: GitCommitVersion, oldest: GitCommitVersion = newest): ChangeExcerpt | null {
+    const history = this.history;
+    if (!history) return null;
+    const newer = this.commitContents.get(newest.hash);
+    if (newer === undefined) return null;
+    const index = history.commits.indexOf(oldest);
+    const previous = index >= 0 ? history.commits[index + 1] : undefined;
+    if (!previous && (index < 0 || history.hasMoreHistory)) return null;
+    const key = `${newest.historicalPath}\n${newest.hash}:${previous?.hash ?? "root"}`;
+    const cached = this.changeExcerpts.get(key);
+    if (cached) return cached;
+    const older = previous ? this.commitContents.get(previous.hash) : undefined;
+    if (previous && older === undefined) return null;
+    const excerpt = changeExcerpt(older, newer);
+    this.changeExcerpts.set(key, excerpt);
+    return excerpt;
+  }
+
+  /** One line with what changed: the sentence added, or the one removed (struck through), or the properties touched. */
+  private renderChangeLine(container: HTMLElement, excerpt: ChangeExcerpt, asTitle: boolean): void {
+    const line = container.createDiv({
+      cls: `git-note-history-change-line is-${excerpt.kind}${asTitle ? " is-title" : ""}`
+    });
+    if (excerpt.kind === "added" || excerpt.kind === "removed") {
+      line.createSpan({
+        cls: "git-note-history-change-mark",
+        text: excerpt.kind === "added" ? "+" : "−",
+        attr: { "aria-hidden": "true" }
+      });
+    }
+    line.createSpan({ cls: "git-note-history-change-text", text: changeExcerptText(excerpt) });
   }
 
   private filteredTimelineCommits(): GitCommitVersion[] {
@@ -604,6 +683,7 @@ export class GitNoteHistoryView extends ItemView {
       ?.querySelectorAll(".git-note-history-commit.is-keyboard-selected")
       .forEach((candidate) => candidate.classList.remove("is-keyboard-selected"));
     row.classList.add("is-keyboard-selected");
+    this.syncActionBar();
   }
 
   private timelineCommits(): GitCommitVersion[] {
@@ -1250,9 +1330,15 @@ export class GitNoteHistoryView extends ItemView {
         "aria-label": `${group.summary}, ${formatCommitTime(representative.authoredAt, true)}`
       }
     });
+    const excerpt = this.changeExcerptFor(group.commits[0] ?? representative, group.commits.at(-1) ?? representative);
+    const summaryIsTitle = !excerpt
+      || group.isMilestone
+      || representative.changeType === "R"
+      || representative.changeType === "C"
+      || (group.commits.length === 1 && !isGenericSubject(representative.subject));
     trigger.createSpan({
       cls: "git-note-history-row-trigger-label",
-      text: group.summary
+      text: [group.summary, excerpt ? changeExcerptText(excerpt) : ""].filter(Boolean).join(" · ")
     });
     trigger.addEventListener("focus", () => this.selectRow(row, index));
     this.mirrorRowFocus(row, trigger);
@@ -1263,16 +1349,22 @@ export class GitNoteHistoryView extends ItemView {
 
     const content = row.createDiv({ cls: "git-note-history-commit-content" });
     const top = content.createDiv({ cls: "git-note-history-commit-top" });
-    top.createSpan({ cls: "git-note-history-commit-subject", text: group.summary });
+    if (summaryIsTitle) top.createSpan({ cls: "git-note-history-commit-subject", text: group.summary });
+    else this.renderChangeLine(top, excerpt, true);
     if (this.plugin.settings.showCommitStats) {
       const stats = top.createSpan({ cls: "git-note-history-commit-stats" });
       stats.createSpan({ cls: "is-added", text: `+${group.addedLines}` });
       stats.createSpan({ cls: "is-removed", text: `−${group.deletedLines}` });
     }
+    if (excerpt && summaryIsTitle) this.renderChangeLine(content, excerpt, false);
     const meta = content.createDiv({ cls: "git-note-history-commit-meta" });
-    meta.createSpan({ text: formatCommitTime(representative.authoredAt) });
-    meta.createSpan({ text: representative.authorName });
-    if (group.commits.length > 1) meta.createSpan({ text: tr(`${group.commits.length} 个 commit`, `${group.commits.length} commits`) });
+    meta.createSpan({ text: formatRowTime(representative.authoredAt) });
+    if (excerpt?.heading) meta.createSpan({ cls: "git-note-history-change-heading", text: `§ ${excerpt.heading}` });
+    if (this.isSameAsCurrent(representative)) meta.createSpan({ cls: "git-note-history-same-as-now", text: tr("和现在一样", "Same as now") });
+    if (summaryIsTitle) meta.createSpan({ text: representative.authorName });
+    if (group.commits.length > 1) {
+      meta.createSpan({ text: summaryIsTitle ? tr(`${group.commits.length} 个 commit`, `${group.commits.length} commits`) : tr(`${group.commits.length} 次编辑`, `${group.commits.length} edits`) });
+    }
     if (group.duplicateCount > 0) meta.createSpan({ text: tr(`${group.duplicateCount} 个重复`, `${group.duplicateCount} duplicates`) });
     const contentMatch = group.commits.find((commit) => this.contentSearchMatches.has(commit.hash));
     if (contentMatch) this.renderContentSearchMatch(content, contentMatch);
@@ -1996,9 +2088,11 @@ export class GitNoteHistoryView extends ItemView {
         "aria-label": `${commit.subject}, ${formatCommitTime(commit.authoredAt, true)}`
       }
     });
+    const excerpt = this.changeExcerptFor(commit);
+    const subjectIsTitle = !excerpt || !isGenericSubject(commit.subject);
     trigger.createSpan({
       cls: "git-note-history-row-trigger-label",
-      text: commit.subject || tr("（无提交说明）", "(no commit message)")
+      text: [commit.subject || tr("（无提交说明）", "(no commit message)"), excerpt ? changeExcerptText(excerpt) : ""].filter(Boolean).join(" · ")
     });
     trigger.addEventListener("focus", () => this.selectRow(row, filteredIndex));
     this.mirrorRowFocus(row, trigger);
@@ -2008,15 +2102,19 @@ export class GitNoteHistoryView extends ItemView {
 
     const content = row.createDiv({ cls: "git-note-history-commit-content" });
     const top = content.createDiv({ cls: "git-note-history-commit-top" });
-    top.createSpan({ cls: "git-note-history-commit-subject", text: commit.subject || tr("（无提交说明）", "(no commit message)") });
+    if (subjectIsTitle) top.createSpan({ cls: "git-note-history-commit-subject", text: commit.subject || tr("（无提交说明）", "(no commit message)") });
+    else this.renderChangeLine(top, excerpt, true);
     if (this.plugin.settings.showCommitStats) {
       const stats = top.createSpan({ cls: "git-note-history-commit-stats" });
       stats.createSpan({ cls: "is-added", text: `+${commit.addedLines}` });
       stats.createSpan({ cls: "is-removed", text: `−${commit.deletedLines}` });
     }
+    if (excerpt && subjectIsTitle) this.renderChangeLine(content, excerpt, false);
 
     const meta = content.createDiv({ cls: "git-note-history-commit-meta" });
-    meta.createSpan({ text: formatCommitTime(commit.authoredAt) });
+    meta.createSpan({ text: formatRowTime(commit.authoredAt) });
+    if (excerpt?.heading) meta.createSpan({ cls: "git-note-history-change-heading", text: `§ ${excerpt.heading}` });
+    if (this.isSameAsCurrent(commit)) meta.createSpan({ cls: "git-note-history-same-as-now", text: tr("和现在一样", "Same as now") });
     meta.createSpan({ text: commit.authorName });
     meta.createEl("code", { text: commit.shortHash });
     this.renderContentSearchMatch(content, commit);

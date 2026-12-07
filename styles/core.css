@@ -1033,6 +1033,69 @@ button.git-note-history-milestone-badge:hover {
   gap: var(--size-4-1);
 }
 
+/* What a version changed, in one line: the sentence added (body colour, a small green +) or the one
+   removed (struck through, the row's only red), so auto-backup histories read as content, not as
+   "vault backup" over and over. */
+.gnh-view .git-note-history-change-line {
+  display: flex;
+  align-items: baseline;
+  gap: var(--size-2-2);
+  min-width: 0;
+  margin-top: 1px;
+  color: var(--gnh-muted);
+  font-size: var(--font-ui-smaller);
+  line-height: 1.4;
+}
+
+.gnh-view .git-note-history-change-line.is-title {
+  flex: 1 1 auto;
+  margin-top: 0;
+  color: var(--gnh-ink);
+  font-size: var(--font-ui-small);
+}
+
+.gnh-view .git-note-history-change-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gnh-view .git-note-history-change-mark {
+  flex: 0 0 auto;
+  font-family: var(--gnh-mono);
+  font-weight: var(--font-semibold);
+}
+
+.gnh-view .git-note-history-change-line.is-added .git-note-history-change-mark {
+  color: var(--gnh-add-text);
+}
+
+.gnh-view .git-note-history-change-line.is-removed .git-note-history-change-mark,
+.gnh-view .git-note-history-change-line.is-removed .git-note-history-change-text {
+  color: var(--gnh-del-text);
+}
+
+.gnh-view .git-note-history-change-line.is-removed .git-note-history-change-text {
+  text-decoration: line-through;
+}
+
+.gnh-view .git-note-history-change-line.is-title:is(.is-properties, .is-blank, .is-created) {
+  color: var(--gnh-muted);
+}
+
+.gnh-view .git-note-history-change-heading {
+  overflow: hidden;
+  max-width: 14em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gnh-view .git-note-history-same-as-now {
+  color: var(--gnh-ink);
+  font-weight: var(--font-medium);
+}
+
 .git-note-history-commit-meta {
   display: flex;
   flex-wrap: wrap;
