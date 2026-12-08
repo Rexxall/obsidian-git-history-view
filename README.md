@@ -40,7 +40,7 @@ In Obsidian desktop, enable **Settings → General → Command line interface**.
   <img src="assets/readme/restore-light.png" width="100%" alt="The restore preview lists every structure change and the links that would be removed before anything is written.">
 </picture>
 
-- **Timeline** of the current note in the right sidebar, grouped by day, with `+/-` counts and milestones you name yourself (*sent*, *submitted*, *confirmed*). Pick a version, then *Compare with current* or *Restore this version* from the bar at the bottom.
+- **Timeline** of the current note in the right sidebar, grouped by day, with `+/-` counts and milestones you name yourself (*sent*, *submitted*, *confirmed*). Each row shows the sentence that version added or removed, so even an auto-backup history (*vault backup: …*) tells you which version holds what. Pick a version, then *Compare with current* or *Restore this version* from the bar at the bottom.
 - **Compare** any two versions: side by side, unified diff, rendered Markdown changes, two previews, or a structure view that understands properties, headings, lists, tasks, tables, callouts, code and wiki links. A narrow pane switches to the unified diff by itself.
 - **Restore one part.** Bring back a paragraph, a change block, or several blocks collected from different versions, after a preview that shows the merged result and any links that would break.
 - **Safe writes.** Right before writing, the note is compared with what you saw; if it changed in between, the restore stops. Every restore can be undone (12 steps), and undo also stops if you have edited since.

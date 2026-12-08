@@ -7,10 +7,10 @@ import {
   milestonesForCommit
 } from "./milestones";
 import { tr } from "../i18n";
+import { AUTO_BACKUP_SUBJECT } from "./change-excerpt";
 
 const SESSION_WINDOW_MS = 45 * 60 * 1000;
 const MAX_GROUP_CHANGE_SIZE = 160;
-const AUTO_BACKUP_SUBJECT = /^(?:auto(?:matic)?[ -]?(?:backup|commit)|backup|vault backup|obsidian git backup|snapshot|sync|vault update|update notes?)\b/i;
 
 export function contentFingerprint(content: string): string {
   let hash = 2166136261;

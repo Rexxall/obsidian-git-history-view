@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 const styles = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
 const core = readFileSync(new URL("../styles/core.css", import.meta.url), "utf8");
+const glass = readFileSync(new URL("../styles/glass.css", import.meta.url), "utf8");
 
 function rule(selector: string): string {
   const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -32,6 +33,29 @@ describe("timeline style contract", () => {
 
   it("shows keyboard focus on the row instead of the hidden button", () => {
     expect(rule(".git-note-history-commit.is-focus-visible")).toContain("box-shadow");
+  });
+
+  it("gives the row text the full width and lets the change sentence take two lines", () => {
+    const row = rule(".git-note-history-commit");
+    expect(row).toMatch(/grid-template-columns: calc\(var\(--gnh-rail-x\) \* 2\) minmax\(0, 1fr\);/);
+
+    const actions = rule(".git-note-history-commit > .git-note-history-row-actions");
+    expect(actions).toContain("position: absolute");
+    expect(actions).toContain("var(--gnh-row-base)");
+
+    const title = rule(".gnh-view .git-note-history-change-line.is-title .git-note-history-change-text");
+    expect(title).toContain("-webkit-line-clamp: 2");
+    expect(title).toContain("white-space: normal");
+
+    const heading = rule(".gnh-view .git-note-history-change-heading");
+    expect(heading).toContain("flex: 1 1 0");
+    expect(heading).toContain("min-width: 4em");
+  });
+
+  it("lets the bottom action bar reach the bottom edge so no rows show under it", () => {
+    const bar = glass.match(/\.ap\.git-note-history-view > \.git-note-history-action-bar \{([^}]+)\}/)?.[1] ?? "";
+    expect(bar).toContain("bottom: calc(-1 * var(--gnh-view-pad-bottom))");
+    expect(bar).toContain("padding-bottom: calc(var(--ap-s3) + var(--gnh-view-pad-bottom))");
   });
 
   it("ships without !important, :has or all, and with the built stylesheet in sync", () => {
