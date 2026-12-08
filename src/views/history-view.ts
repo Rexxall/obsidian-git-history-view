@@ -1359,8 +1359,8 @@ export class GitNoteHistoryView extends ItemView {
     if (excerpt && summaryIsTitle) this.renderChangeLine(content, excerpt, false);
     const meta = content.createDiv({ cls: "git-note-history-commit-meta" });
     meta.createSpan({ text: formatRowTime(representative.authoredAt) });
-    if (excerpt?.heading) meta.createSpan({ cls: "git-note-history-change-heading", text: `§ ${excerpt.heading}` });
     if (this.isSameAsCurrent(representative)) meta.createSpan({ cls: "git-note-history-same-as-now", text: tr("和现在一样", "Same as now") });
+    if (excerpt?.heading) meta.createSpan({ cls: "git-note-history-change-heading", text: `§ ${excerpt.heading}` });
     if (summaryIsTitle) meta.createSpan({ text: representative.authorName });
     if (group.commits.length > 1) {
       meta.createSpan({ text: summaryIsTitle ? tr(`${group.commits.length} 个 commit`, `${group.commits.length} commits`) : tr(`${group.commits.length} 次编辑`, `${group.commits.length} edits`) });
@@ -2113,8 +2113,8 @@ export class GitNoteHistoryView extends ItemView {
 
     const meta = content.createDiv({ cls: "git-note-history-commit-meta" });
     meta.createSpan({ text: formatRowTime(commit.authoredAt) });
-    if (excerpt?.heading) meta.createSpan({ cls: "git-note-history-change-heading", text: `§ ${excerpt.heading}` });
     if (this.isSameAsCurrent(commit)) meta.createSpan({ cls: "git-note-history-same-as-now", text: tr("和现在一样", "Same as now") });
+    if (excerpt?.heading) meta.createSpan({ cls: "git-note-history-change-heading", text: `§ ${excerpt.heading}` });
     meta.createSpan({ text: commit.authorName });
     meta.createEl("code", { text: commit.shortHash });
     this.renderContentSearchMatch(content, commit);

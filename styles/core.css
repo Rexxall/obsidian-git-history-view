@@ -1098,8 +1098,12 @@ button.git-note-history-milestone-badge:hover {
   color: var(--gnh-muted);
 }
 
+/* The heading takes what is left of the date line (shortened with an ellipsis) instead of pushing
+   itself and everything after it onto lines of their own. */
 .gnh-view .git-note-history-change-heading {
+  flex: 1 1 0;
   overflow: hidden;
+  min-width: 4em;
   max-width: 14em;
   text-overflow: ellipsis;
   white-space: nowrap;

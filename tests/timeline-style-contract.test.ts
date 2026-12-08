@@ -46,6 +46,10 @@ describe("timeline style contract", () => {
     const title = rule(".gnh-view .git-note-history-change-line.is-title .git-note-history-change-text");
     expect(title).toContain("-webkit-line-clamp: 2");
     expect(title).toContain("white-space: normal");
+
+    const heading = rule(".gnh-view .git-note-history-change-heading");
+    expect(heading).toContain("flex: 1 1 0");
+    expect(heading).toContain("min-width: 4em");
   });
 
   it("lets the bottom action bar reach the bottom edge so no rows show under it", () => {
