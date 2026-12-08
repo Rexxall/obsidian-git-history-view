@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.14.1 — unreleased
+## 0.14.1 — 2026-12-08
 
 - **Each version says what it changed.** Timeline rows now show the sentence a version added, or the one it removed (struck through), with the heading it sits under. When the commit message is a backup tool's (*vault backup: …*) or a merged run of edits, that sentence becomes the row title, so a history written by Obsidian Git's auto-backup reads as content. Rows older than yesterday show their date as well as the time. Worked out from text already read for the timeline: no extra Git calls.
 - **Same as now:** the version whose text matches the note says so, and *Restore this version* turns into a disabled *Same as now* instead of offering a restore that would change nothing.
