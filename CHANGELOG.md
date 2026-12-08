@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.14.1 — unreleased
+## 0.14.1 — 2026-12-08
 
 - **Other plugins' dialogs keep their own buttons.** With Git Note History installed, a destructive button in another plugin's dialog (for example *Use new default (replaces your text)* in AI Assistant Suite) could turn into the same solid accent button as the safe choice next to it. Git Note History's styles now apply only to its own views, dialogs and settings; its own dialogs look the same as before.
 
