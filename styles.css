@@ -566,6 +566,8 @@
   --gnh-mono: var(--font-monospace);
   --gnh-motion: 140ms;
   --gnh-dot-hollow: var(--gnh-surface);
+  /* What the sidebar paints under the rows; the row actions sit on it. */
+  --gnh-row-base: var(--gnh-surface);
   color: var(--gnh-ink);
 }
 
@@ -1403,24 +1405,26 @@ button.git-note-history-milestone-badge:hover {
 }
 
 .git-note-history-commit {
+  --gnh-row-tint: transparent;
   position: relative;
   display: grid;
-  grid-template-columns: calc(var(--gnh-rail-x) * 2) minmax(0, 1fr) auto;
+  grid-template-columns: calc(var(--gnh-rail-x) * 2) minmax(0, 1fr);
   align-items: start;
   gap: 0 var(--size-4-2);
   padding: var(--size-4-2) var(--size-4-1);
   border-radius: var(--gnh-radius-s);
+  background: var(--gnh-row-tint);
   color: var(--gnh-ink);
   cursor: pointer;
 }
 
 .git-note-history-commit:hover,
 .git-note-history-commit.is-keyboard-selected {
-  background: var(--gnh-hover);
+  --gnh-row-tint: var(--gnh-hover);
 }
 
 .git-note-history-commit.is-selected {
-  background: var(--gnh-accent-soft);
+  --gnh-row-tint: var(--gnh-accent-soft);
 }
 
 /* The row mirrors keyboard focus on its hidden button through .is-focus-visible. */
@@ -1576,6 +1580,16 @@ button.git-note-history-milestone-badge:hover {
   white-space: nowrap;
 }
 
+/* As the row's title the sentence may take a second line before it is cut. */
+.gnh-view .git-note-history-change-line.is-title .git-note-history-change-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .gnh-view .git-note-history-change-mark {
   flex: 0 0 auto;
   font-family: var(--gnh-mono);
@@ -1625,6 +1639,10 @@ button.git-note-history-milestone-badge:hover {
   font-size: inherit;
 }
 
+/* Row actions float over the end of the row instead of holding a column, so the text gets the
+   full width of a narrow sidebar. They show on hover, keyboard focus, or while pinned, on the row's
+   own colour (row tint over the page), faded in from the left so the text under them never ends on a
+   hard edge. */
 .git-note-history-row-actions {
   position: relative;
   z-index: 2;
@@ -1632,10 +1650,31 @@ button.git-note-history-milestone-badge:hover {
   transition: opacity var(--gnh-motion);
 }
 
-.git-note-history-commit:hover .git-note-history-row-actions,
-.git-note-history-commit:focus-within .git-note-history-row-actions,
-.git-note-history-row-actions.is-pinned {
+.git-note-history-commit > .git-note-history-row-actions {
+  position: absolute;
+  top: var(--size-4-1);
+  right: var(--size-4-1);
+  padding-left: var(--size-4-4);
+  border-radius: var(--gnh-radius-s);
+  background:
+    linear-gradient(var(--gnh-row-tint), var(--gnh-row-tint)),
+    var(--gnh-row-base);
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--size-4-4));
+  mask-image: linear-gradient(to right, transparent, #000 var(--size-4-4));
+}
+
+.git-note-history-commit:hover > .git-note-history-row-actions,
+.git-note-history-commit.is-focus-visible > .git-note-history-row-actions,
+.git-note-history-commit > .git-note-history-row-actions:focus-within,
+.git-note-history-commit > .git-note-history-row-actions.is-pinned {
   opacity: 1;
+}
+
+/* The shared kit shows row actions whenever anything in the row has focus; the timeline puts focus
+   back on the selected row after each render, which would cover its text, so only real keyboard
+   focus (mirrored as .is-focus-visible) counts here. */
+.gnh-view .git-note-history-commit:not(:hover, .is-focus-visible) > .git-note-history-row-actions:not(.is-pinned, :focus-within) {
+  opacity: 0;
 }
 
 .git-note-history-row-actions .clickable-icon {
@@ -8990,6 +9029,7 @@ button.git-note-history-graph-machine-relation:hover {
   --gnh-radius-s: 8px;
   --gnh-heading-weight: 600;
   --gnh-motion: var(--ap-fast);
+  --gnh-row-base: var(--ap-page);
   font: var(--ap-body);
 }
 
@@ -9232,7 +9272,7 @@ button.git-note-history-graph-machine-relation:hover {
 }
 
 .ap .git-note-history-commit:hover {
-  background: var(--ap-fill);
+  --gnh-row-tint: var(--ap-fill);
 }
 
 /* The selected version: a light accent wash and a filled, larger dot on the timeline. The text keeps
@@ -9240,7 +9280,7 @@ button.git-note-history-graph-machine-relation:hover {
    one solid accent on screen stays the primary button. */
 .ap .git-note-history-commit.is-keyboard-selected,
 .ap .git-note-history-commit.is-keyboard-selected:hover {
-  background: color-mix(in srgb, var(--ap-accent) 10%, transparent);
+  --gnh-row-tint: color-mix(in srgb, var(--ap-accent) 10%, transparent);
   color: var(--text-normal);
 }
 
@@ -9286,7 +9326,7 @@ button.git-note-history-graph-machine-relation:hover {
 .ap .git-note-history-commit.is-selected,
 .ap .git-note-history-commit.is-active,
 .ap .git-note-history-commit.is-compared {
-  background: color-mix(in srgb, var(--ap-accent) 10%, transparent);
+  --gnh-row-tint: color-mix(in srgb, var(--ap-accent) 10%, transparent);
   color: var(--text-normal);
 }
 
@@ -9326,6 +9366,20 @@ button.git-note-history-graph-machine-relation:hover {
 
 .ap .git-note-history-action-bar {
   flex-wrap: wrap;
+}
+
+/* The sidebar keeps room at the bottom for Obsidian's status bar, and a sticky bar stops above that
+   room, so rows used to show through underneath it. The bar now reaches the bottom edge and keeps its
+   buttons where they were by padding the same amount. */
+.ap.git-note-history-view {
+  --gnh-view-pad-bottom: var(--size-4-8);
+  padding-bottom: var(--gnh-view-pad-bottom);
+}
+
+.ap.git-note-history-view > .git-note-history-action-bar {
+  bottom: calc(-1 * var(--gnh-view-pad-bottom));
+  margin-bottom: calc(-1 * var(--gnh-view-pad-bottom));
+  padding-bottom: calc(var(--ap-s3) + var(--gnh-view-pad-bottom));
 }
 
 /* Longer labels (English) wrap onto two rows instead of being cut off at the left edge. */

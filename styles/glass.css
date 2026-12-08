@@ -26,6 +26,7 @@
   --gnh-radius-s: 8px;
   --gnh-heading-weight: 600;
   --gnh-motion: var(--ap-fast);
+  --gnh-row-base: var(--ap-page);
   font: var(--ap-body);
 }
 
@@ -268,7 +269,7 @@
 }
 
 .ap .git-note-history-commit:hover {
-  background: var(--ap-fill);
+  --gnh-row-tint: var(--ap-fill);
 }
 
 /* The selected version: a light accent wash and a filled, larger dot on the timeline. The text keeps
@@ -276,7 +277,7 @@
    one solid accent on screen stays the primary button. */
 .ap .git-note-history-commit.is-keyboard-selected,
 .ap .git-note-history-commit.is-keyboard-selected:hover {
-  background: color-mix(in srgb, var(--ap-accent) 10%, transparent);
+  --gnh-row-tint: color-mix(in srgb, var(--ap-accent) 10%, transparent);
   color: var(--text-normal);
 }
 
@@ -322,7 +323,7 @@
 .ap .git-note-history-commit.is-selected,
 .ap .git-note-history-commit.is-active,
 .ap .git-note-history-commit.is-compared {
-  background: color-mix(in srgb, var(--ap-accent) 10%, transparent);
+  --gnh-row-tint: color-mix(in srgb, var(--ap-accent) 10%, transparent);
   color: var(--text-normal);
 }
 
@@ -362,6 +363,20 @@
 
 .ap .git-note-history-action-bar {
   flex-wrap: wrap;
+}
+
+/* The sidebar keeps room at the bottom for Obsidian's status bar, and a sticky bar stops above that
+   room, so rows used to show through underneath it. The bar now reaches the bottom edge and keeps its
+   buttons where they were by padding the same amount. */
+.ap.git-note-history-view {
+  --gnh-view-pad-bottom: var(--size-4-8);
+  padding-bottom: var(--gnh-view-pad-bottom);
+}
+
+.ap.git-note-history-view > .git-note-history-action-bar {
+  bottom: calc(-1 * var(--gnh-view-pad-bottom));
+  margin-bottom: calc(-1 * var(--gnh-view-pad-bottom));
+  padding-bottom: calc(var(--ap-s3) + var(--gnh-view-pad-bottom));
 }
 
 /* Longer labels (English) wrap onto two rows instead of being cut off at the left edge. */
