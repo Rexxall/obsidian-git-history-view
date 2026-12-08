@@ -1,9 +1,13 @@
 # Changelog
 
-## 0.14.1 — 2026-12-08
+## Unreleased
 
 - **Each version says what it changed.** Timeline rows now show the sentence a version added, or the one it removed (struck through), with the heading it sits under. When the commit message is a backup tool's (*vault backup: …*) or a merged run of edits, that sentence becomes the row title, so a history written by Obsidian Git's auto-backup reads as content. Rows older than yesterday show their date as well as the time. Worked out from text already read for the timeline: no extra Git calls.
 - **Same as now:** the version whose text matches the note says so, and *Restore this version* turns into a disabled *Same as now* instead of offering a restore that would change nothing.
+- **Room for the sentence in a narrow sidebar:** the sentence a version changed now uses the full width of the row and may wrap onto a second line; the row buttons float over the end of the row only while you point at it.
+
+## 0.14.1 — 2026-12-08
+
 - **Other plugins' dialogs keep their own buttons.** With Git Note History installed, a destructive button in another plugin's dialog (for example *Use new default (replaces your text)* in AI Assistant Suite) could turn into the same solid accent button as the safe choice next to it. Git Note History's styles now apply only to its own views, dialogs and settings; its own dialogs look the same as before.
 
 ## 0.14.0 — 2026-12-03
