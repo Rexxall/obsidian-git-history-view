@@ -2,7 +2,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/readme/hero-dark.png">
-  <img src="assets/readme/hero-light.png" width="100%" alt="Git Note History: stacked pages; the top one is the history sidebar showing when a deleted sentence first appeared and which commit deleted it.">
+  <img src="assets/readme/hero-light.png" width="100%" alt="Git Note History: stacked pages; the top one is the history sidebar's content trail for a deleted sentence, showing when it first appeared, when it was last present (0321c1f) and which commit deleted it, with a Restore this paragraph button.">
 </picture>
 
 <p align="center"><a href="https://community.obsidian.md/plugins/git-note-history"><b>Install from Obsidian</b></a> · <a href="https://rexxall.github.io/git-note-history/">See how it works</a></p>
@@ -99,7 +99,7 @@ The plugin itself never runs any of these commands for you.
 
 The whole interface, lab tools included, follows Obsidian's language: Chinese, or English for every other language.
 
-Colours, radii and spacing come from your theme's variables, and styles only apply inside the plugin's own views, dialogs and settings. *Look* in settings switches between *Standard* and *Journal* (the panel on paper with a serif title); month headings use serif numbers unless you turn them off. Checked in light and dark mode with Default, Minimal, Blue Topaz and AnuPpuccin, including a narrow sidebar, the side-by-side diff (line numbers, horizontal space, long paths) and dropdowns. *Reduce transparency* and *Reduce motion* are respected.
+Colours, radii and spacing come from your theme's variables, and styles only apply inside the plugin's own views, dialogs and settings. *Look* in settings switches between *Standard* and *Journal* (a paper-like panel with a serif title); month headings use serif numbers unless you turn them off. Checked in light and dark mode with Default, Minimal, Blue Topaz and AnuPpuccin, including a narrow sidebar, the side-by-side diff (line numbers, horizontal space, long paths) and dropdowns. *Reduce transparency* and *Reduce motion* are respected.
 
 </details>
 
