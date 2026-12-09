@@ -9,7 +9,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/readme/demo-dark.svg">
-  <img src="assets/readme/demo-light.svg" width="100%" alt="Three steps in Git Note History: a search for a deleted sentence shows when it appeared and which commit removed it; the commit that removed it, with the sentence in red; a safe restore that lists the change before anything is written.">
+  <img src="assets/readme/demo-light.svg" width="100%" alt="Three steps in Git Note History: a search for a deleted sentence shows when it appeared and which commit removed it; the commit that removed it, with the sentence in red; the paragraph put back in its old place, with a preview before anything is written.">
 </picture>
 
 ## Start in three steps
@@ -40,13 +40,13 @@ In Obsidian desktop, enable **Settings → General → Command line interface**.
   <img src="assets/readme/restore-light.png" width="100%" alt="The restore preview lists every structure change and the links that would be removed before anything is written.">
 </picture>
 
-- **Timeline** of the current note in the right sidebar, grouped by day, with `+/-` counts and milestones you name yourself (*sent*, *submitted*, *confirmed*). Each row shows the sentence that version added or removed, so even an auto-backup history (*vault backup: …*) tells you which version holds what. Pick a version, then *Compare with current* or *Restore this version* from the bar at the bottom.
-- **Compare** any two versions: side by side, unified diff, rendered Markdown changes, two previews, or a structure view that understands properties, headings, lists, tasks, tables, callouts, code and wiki links. A narrow pane switches to the unified diff by itself.
+- **Timeline** of the current note in the right sidebar, grouped by day, with `+/-` counts and milestones you name yourself (*sent*, *submitted*, *confirmed*). Each row shows the sentence that version added or removed, so even an auto-backup history (*vault backup: …*) tells you which version holds what, and the version that matches the note says *Same as now*. The arrow keys move through the rows. Pick a version, then *Compare with current* or *Restore this version* from the bar at the bottom.
+- **Compare** any two versions: side by side, unified diff, rendered Markdown changes, two previews, or a structure view that understands properties, headings, lists, tasks, tables, callouts, code and wiki links. Changed words are marked inside each line, Chinese and Japanese included. A narrow pane switches to the unified diff by itself.
 - **Restore one part.** Bring back a paragraph, a change block, or several blocks collected from different versions, after a preview that shows the merged result and any links that would break.
 - **Safe writes.** Right before writing, the note is compared with what you saw; if it changed in between, the restore stops. Every restore can be undone (12 steps), and undo also stops if you have edited since.
 - **Conflict resolver** for Git merge conflicts in a note, three panes, writes only the working file.
 - **Paragraph history** for the paragraph under the cursor, including versions where it was later deleted.
-- **Search old content** : find a sentence that used to exist, see when it appeared and when it was removed. A long search shows its progress and can be stopped.
+- **Search old content** : find a sentence that used to exist, see when it appeared and when it was removed, then *Restore this paragraph* puts it back in its old place after a preview. A long search shows its progress, can be stopped, and offers to read further back, up to 1,000 versions.
 - **Status bar** : how long ago the active note was last committed, with a dot when it has uncommitted edits.
 - **Version links** : *Copy version link* in a version's menu; clicking the link later opens that version against the current note.
 
@@ -99,7 +99,7 @@ The plugin itself never runs any of these commands for you.
 
 The whole interface, lab tools included, follows Obsidian's language: Chinese, or English for every other language.
 
-Colours, radii and spacing come from your theme's variables, and styles only apply inside the plugin's own views. Checked in light and dark mode with Default, Minimal, Blue Topaz and AnuPpuccin, including a narrow sidebar, the side-by-side diff (line numbers, horizontal space, long paths) and dropdowns. *Reduce transparency* and *Reduce motion* are respected.
+Colours, radii and spacing come from your theme's variables, and styles only apply inside the plugin's own views, dialogs and settings. *Look* in settings switches between *Standard* and *Journal* (the panel on paper with a serif title); month headings use serif numbers unless you turn them off. Checked in light and dark mode with Default, Minimal, Blue Topaz and AnuPpuccin, including a narrow sidebar, the side-by-side diff (line numbers, horizontal space, long paths) and dropdowns. *Reduce transparency* and *Reduce motion* are respected.
 
 </details>
 
