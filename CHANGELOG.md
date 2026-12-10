@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.15.0 — 2026-12-10
 
 - **Each version says what it changed.** Timeline rows now show the sentence a version added, or the one it removed (struck through), with the heading it sits under. When the commit message is a backup tool's (*vault backup: …*) or a merged run of edits, that sentence becomes the row title, so a history written by Obsidian Git's auto-backup reads as content. Rows older than yesterday show their date as well as the time. Worked out from text already read for the timeline: no extra Git calls.
 - **Same as now:** the version whose text matches the note says so, and *Restore this version* turns into a disabled *Same as now* instead of offering a restore that would change nothing.
@@ -10,7 +10,6 @@
 - README: the first screen says the plugin is for vaults already kept in Git, and points to Obsidian Git for vaults that are not.
 - **The action bar sits on the bottom edge in the glass look.** With the glass appearance, the buttons under the timeline now reach the bottom of the sidebar, so timeline rows no longer show through the gap below them.
 - Rows titled by a backup tool's sentence no longer repeat the author's name, and a merged run of them says *N edits* instead of *N commits*.
-- Removed three old scripts under `assets/readme/source` that drew the README art this release replaced.
 
 ## 0.14.1 — 2026-12-08
 
