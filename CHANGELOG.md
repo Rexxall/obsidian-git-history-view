@@ -8,6 +8,9 @@
 - **A note with only a few versions shows each one.** With five versions or fewer, quick consecutive edits are no longer merged into one row, so a fresh repository with two commits shows the version before a deletion and the line it removed. Longer histories merge as before; a merged row whose edits removed lines now says *includes deletions*.
 - **Lab icons stay hidden while lab tools are off.** Obsidian showed the review inbox and historical sandbox icons again once the workspace finished loading; they now stay hidden until *Show lab tools* is on.
 - README: the first screen says the plugin is for vaults already kept in Git, and points to Obsidian Git for vaults that are not.
+- **The action bar sits on the bottom edge in the glass look.** With the glass appearance, the buttons under the timeline now reach the bottom of the sidebar, so timeline rows no longer show through the gap below them.
+- Rows titled by a backup tool's sentence no longer repeat the author's name, and a merged run of them says *N edits* instead of *N commits*.
+- Removed three old scripts under `assets/readme/source` that drew the README art this release replaced.
 
 ## 0.14.1 — 2026-12-08
 
