@@ -2,7 +2,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/readme/hero-zh-dark.png">
-  <img src="assets/readme/hero-zh-light.png" width="100%" alt="Git Note History：删掉的那句话，找得回来，只取回那一段。几页叠在一起，最上面是历史侧栏里一句已删除的话的内容轨迹：第一次出现的时间、最后一次还在的版本（0321c1f）、删掉它的提交，下面是“Restore this paragraph”按钮。">
+  <img src="assets/readme/hero-zh-light.png" width="100%" alt="Git Note History：找回删掉的那句话，只放回那一段。几页叠在一起，最上面是历史侧栏里一句已删除的话的内容轨迹：第一次出现的时间、最后一次还在的版本（0321c1f）、删掉它的提交，下面是“Restore this paragraph”按钮。">
 </picture>
 
 <p align="center"><a href="https://community.obsidian.md/plugins/git-note-history"><b>在 Obsidian 里安装</b></a> · <a href="https://rexxall.github.io/git-note-history/">看它怎么用</a></p>
