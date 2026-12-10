@@ -351,6 +351,9 @@ export default class GitNoteHistoryPlugin extends Plugin {
       })
     ];
     this.showLabRibbon();
+    // Obsidian restores the ribbon's own layout once the workspace is ready and shows every icon again,
+    // so hide the lab icons a second time after that.
+    this.app.workspace.onLayoutReady(() => this.showLabRibbon());
 
     this.addCommand({
       id: "compare-current-note-with-last-commit",

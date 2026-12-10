@@ -12,6 +12,8 @@
   <img src="assets/readme/demo-zh-light.svg" width="100%" alt="Git Note History 三步：搜一句删掉的话，看到它哪天出现、哪次提交删掉；打开删掉它的那次提交，这句话标成红色；把这一段放回原处，写入前先预览。">
 </picture>
 
+<p align="center"><b>适合已经用 Git 保存的库。</b>它只能找到 Git 存下的版本，库放进 Git 之前的改动找不回来。还没用 Git？可以先装 <a href="https://community.obsidian.md/plugins/obsidian-git">Obsidian Git</a>，让它定时提交。</p>
+
 ## 三步上手
 
 1. 在“设置 → 第三方插件 → 浏览”里搜索 **Git Note History** ，安装并启用。

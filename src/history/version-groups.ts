@@ -11,6 +11,9 @@ import { AUTO_BACKUP_SUBJECT } from "./change-excerpt";
 
 const SESSION_WINDOW_MS = 45 * 60 * 1000;
 const MAX_GROUP_CHANGE_SIZE = 160;
+// With this few versions every one stays its own row: a fresh repository with two quick commits
+// would otherwise show one merged row labelled with the newest state, hiding the version before a deletion.
+const FEW_VERSIONS = 5;
 
 export function contentFingerprint(content: string): string {
   let hash = 2166136261;
@@ -45,7 +48,8 @@ function canJoin(
   older: GitCommitVersion,
   currentSize: number,
   state: FileReviewState,
-  contents?: ReadonlyMap<string, string>
+  contents?: ReadonlyMap<string, string>,
+  sessionJoin = true
 ): { join: boolean; duplicate: boolean; whitespaceOnly: boolean } {
   if (isSpecial(newer, state) || isSpecial(older, state)) {
     return { join: false, duplicate: false, whitespaceOnly: false };
@@ -66,7 +70,7 @@ function canJoin(
   const bothSmall = changeSize(newer) <= 24 && changeSize(older) <= 24;
   const underLimit = currentSize + changeSize(older) <= MAX_GROUP_CHANGE_SIZE;
   return {
-    join: closeInTime && sameAuthor && underLimit && (looksAutomated || bothSmall),
+    join: sessionJoin && closeInTime && sameAuthor && underLimit && (looksAutomated || bothSmall),
     duplicate: false,
     whitespaceOnly: false
   };
@@ -101,6 +105,7 @@ export function groupEffectiveVersions(
   contents?: ReadonlyMap<string, string>
 ): EffectiveVersionGroup[] {
   const groups: EffectiveVersionGroup[] = [];
+  const sessionJoin = commits.length > FEW_VERSIONS;
   for (const commit of commits) {
     const current = groups.at(-1);
     if (!current) {
@@ -124,7 +129,8 @@ export function groupEffectiveVersions(
       commit,
       current.addedLines + current.deletedLines,
       state,
-      contents
+      contents,
+      sessionJoin
     );
     if (!decision.join) {
       groups.push({

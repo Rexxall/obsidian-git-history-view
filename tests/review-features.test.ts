@@ -1045,6 +1045,15 @@ describe("meaningful Git versions", () => {
     expect(groupsSinceCheckpoint(groups, "bbbbbbbb").flatMap((group) => group.commits).map((item) => item.hash)).toEqual(["aaaaaaaa"]);
   });
 
+  it("keeps every version apart when a note has only a few", () => {
+    const created = { ...commit("bbbbbbbb", "2026-12-10T15:10:00+09:00", "Add note", 3, 0), changeType: "A" };
+    const trimmed = commit("aaaaaaaa", "2026-12-10T15:14:00+09:00", "Edit note", 0, 1);
+    expect(groupEffectiveVersions([trimmed, created], {})).toHaveLength(2);
+    const many = Array.from({ length: 6 }, (_, i) =>
+      commit(`c${i}`.padEnd(8, "0"), `2026-12-10T15:${String(20 - i).padStart(2, "0")}:00+09:00`, "Auto backup", 1, 0));
+    expect(groupEffectiveVersions(many, {}).length).toBeLessThan(6);
+  });
+
   it("keeps Git copy boundaries as separate milestones", () => {
     const copied = {
       ...commit("aaaaaaaa", "2026-07-21T10:20:00+09:00", "Auto backup"),

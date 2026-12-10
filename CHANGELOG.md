@@ -5,6 +5,9 @@
 - **Each version says what it changed.** Timeline rows now show the sentence a version added, or the one it removed (struck through), with the heading it sits under. When the commit message is a backup tool's (*vault backup: …*) or a merged run of edits, that sentence becomes the row title, so a history written by Obsidian Git's auto-backup reads as content. Rows older than yesterday show their date as well as the time. Worked out from text already read for the timeline: no extra Git calls.
 - **Same as now:** the version whose text matches the note says so, and *Restore this version* turns into a disabled *Same as now* instead of offering a restore that would change nothing.
 - **Room for the sentence in a narrow sidebar:** the sentence a version changed now uses the full width of the row and may wrap onto a second line; the row buttons float over the end of the row only while you point at it.
+- **A note with only a few versions shows each one.** With five versions or fewer, quick consecutive edits are no longer merged into one row, so a fresh repository with two commits shows the version before a deletion and the line it removed. Longer histories merge as before; a merged row whose edits removed lines now says *includes deletions*.
+- **Lab icons stay hidden while lab tools are off.** Obsidian showed the review inbox and historical sandbox icons again once the workspace finished loading; they now stay hidden until *Show lab tools* is on.
+- README: the first screen says the plugin is for vaults already kept in Git, and points to Obsidian Git for vaults that are not.
 
 ## 0.14.1 — 2026-12-08
 

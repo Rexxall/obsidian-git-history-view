@@ -1366,6 +1366,10 @@ export class GitNoteHistoryView extends ItemView {
       meta.createSpan({ text: summaryIsTitle ? tr(`${group.commits.length} 个 commit`, `${group.commits.length} commits`) : tr(`${group.commits.length} 次编辑`, `${group.commits.length} edits`) });
     }
     if (group.duplicateCount > 0) meta.createSpan({ text: tr(`${group.duplicateCount} 个重复`, `${group.duplicateCount} duplicates`) });
+    // The row shows the net change; say when a version inside removed lines, so expanding is worth it.
+    if (group.commits.length > 1 && group.commits.some((commit) => commit.deletedLines > 0)) {
+      meta.createSpan({ cls: "git-note-history-group-deletions", text: tr("其中有删减", "includes deletions") });
+    }
     const contentMatch = group.commits.find((commit) => this.contentSearchMatches.has(commit.hash));
     if (contentMatch) this.renderContentSearchMatch(content, contentMatch);
     const pathChange = group.commits.find((commit) =>

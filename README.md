@@ -12,6 +12,8 @@
   <img src="assets/readme/demo-light.svg" width="100%" alt="Three steps in Git Note History: a search for a deleted sentence shows when it appeared and which commit removed it; the commit that removed it, with the sentence in red; the paragraph put back in its old place, with a preview before anything is written.">
 </picture>
 
+<p align="center"><b>For vaults already kept in Git.</b> It finds what Git has saved, so edits from before your vault was in Git are not there. New to Git? <a href="https://community.obsidian.md/plugins/obsidian-git">Obsidian Git</a> can commit your vault on a schedule.</p>
+
 ## Start in three steps
 
 1. Install **Git Note History** from *Settings → Community plugins → Browse* and enable it.

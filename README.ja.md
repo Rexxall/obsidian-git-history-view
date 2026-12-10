@@ -12,6 +12,8 @@
   <img src="assets/readme/demo-ja-light.svg" width="100%" alt="Git Note History の 3 ステップ：消した一文を検索すると、いつ書かれ、どのコミットで消えたかがわかる。消したコミットを開くと、その一文が赤で表示される。段落を元の位置に戻す。書き込む前にプレビューできる。">
 </picture>
 
+<p align="center"><b>すでに Git で管理している保管庫向けです。</b>Git に残っている版だけを探せるので、保管庫を Git に入れる前の変更は見つかりません。Git が初めてなら、<a href="https://community.obsidian.md/plugins/obsidian-git">Obsidian Git</a> で定期的にコミットできます。</p>
+
 ## 3 ステップで始める
 
 1. 「Settings → Community plugins → Browse」で **Git Note History** を検索し、インストールして有効にします。
