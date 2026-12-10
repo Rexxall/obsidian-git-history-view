@@ -1,22 +1,15 @@
 <p align="right"><a href="README.md">English</a> · <a href="README_zh.md">中文</a></p>
 
-<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/icon-dark.svg"><img src="assets/readme/icon-light.svg" width="96" height="96" alt="Git Note History のアイコン"></picture></p>
-
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/hero-dark.svg">
-  <img src="assets/readme/hero-light.svg" width="100%" alt="Git Note History：削除した一文を探し、どのコミットで消えたかを確認して、必要な部分だけを戻します。">
+  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/hero-ja-dark.png">
+  <img src="assets/readme/hero-ja-light.png" width="100%" alt="Git Note History：消した一文を見つけて、その部分だけ取り戻す。重なったページのいちばん上は、履歴サイドバーに出た削除済みの一文の内容の軌跡（Content trail）。最初に現れた時点、最後に残っていた版（0321c1f）、削除したコミット、その下に「Restore this paragraph」ボタン。">
 </picture>
 
 <p align="center"><a href="https://community.obsidian.md/plugins/git-note-history"><b>Obsidian からインストール</b></a> · <a href="https://rexxall.github.io/git-note-history/">使い方を見る</a></p>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/demo-dark.svg">
-  <img src="assets/readme/demo-light.svg" width="100%" alt="Git Note History の 3 ステップ：削除した一文を検索すると、追加された時点と削除したコミットが分かります。そのコミットを開くと、消えた一文が赤く表示されます。最後に、その段落を元の位置に戻します。書き込む前にプレビューで確認できます。">
-</picture>
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/cards-dark.svg">
-  <img src="assets/readme/cards-light.svg" width="100%" alt="過去を検索：削除した文章と削除された時点を探します。任意の 2 版を比較：横に並べるか、見出しごとに確認します。一部分を復元：プレビューしてから戻し、取り消しもできます。">
+  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/demo-ja-dark.svg">
+  <img src="assets/readme/demo-ja-light.svg" width="100%" alt="Git Note History の 3 ステップ：消した一文を検索すると、いつ書かれ、どのコミットで消えたかがわかる。消したコミットを開くと、その一文が赤で表示される。段落を元の位置に戻す。書き込む前にプレビューできる。">
 </picture>
 
 ## 3 ステップで始める

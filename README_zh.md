@@ -1,22 +1,15 @@
 <p align="right"><a href="README.md">English</a> · <a href="README.ja.md">日本語</a></p>
 
-<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/icon-dark.svg"><img src="assets/readme/icon-light.svg" width="96" height="96" alt="Git Note History 图标"></picture></p>
-
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/hero-zh-dark.svg">
-  <img src="assets/readme/hero-zh-light.svg" width="100%" alt="Git Note History：删掉的那句话找得回来，看清是哪次提交删的，只取回需要的那一段。">
+  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/hero-zh-dark.png">
+  <img src="assets/readme/hero-zh-light.png" width="100%" alt="Git Note History：删掉的那句话，找得回来，只取回那一段。几页叠在一起，最上面是历史侧栏里一句已删除的话的内容轨迹：第一次出现的时间、最后一次还在的版本（0321c1f）、删掉它的提交，下面是“Restore this paragraph”按钮。">
 </picture>
 
 <p align="center"><a href="https://community.obsidian.md/plugins/git-note-history"><b>在 Obsidian 里安装</b></a> · <a href="https://rexxall.github.io/git-note-history/">看它怎么用</a></p>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/demo-dark.svg">
-  <img src="assets/readme/demo-light.svg" width="100%" alt="Git Note History 三步：搜一句删掉的话，内容轨迹显示它哪天写进去、哪次提交删掉；打开删掉它的那次提交，这句话标成红色；把这一段放回原处，写入前先预览。">
-</picture>
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/cards-zh-dark.svg">
-  <img src="assets/readme/cards-zh-light.svg" width="100%" alt="找回过去：删掉的话、哪天删的，一搜就有。任意两版对比：并排看，或按标题逐段看。只取回一段：先预览，随时撤销。">
+  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/demo-zh-dark.svg">
+  <img src="assets/readme/demo-zh-light.svg" width="100%" alt="Git Note History 三步：搜一句删掉的话，看到它哪天出现、哪次提交删掉；打开删掉它的那次提交，这句话标成红色；把这一段放回原处，写入前先预览。">
 </picture>
 
 ## 三步上手
