@@ -19,6 +19,7 @@ vi.mock("obsidian", () => ({
 }));
 
 import { GitNoteHistoryView } from "../src/views/history-view";
+import { excerptBase } from "../src/history/timeline-row";
 
 /** Just enough of Obsidian's element helpers to render a timeline row in Node. */
 class FakeElement {
@@ -390,3 +391,86 @@ describe("timeline rows, second review", () => {
     expect(getFileContent).toHaveBeenCalledWith("/repo", "aaaaaaaa", "A.md");
   });
 });
+
+describe("timeline rows, third review", () => {
+  it("opens a raw commit's own change when its row is clicked", async () => {
+    const newer = commit("bbbbbbbb", "vault backup", { parentHashes: ["aaaaaaaa"], blobBefore: blob(1), blobAfter: blob(2) });
+    const older = commit("aaaaaaaa", "Create", { changeType: "A", blobBefore: ZERO, blobAfter: blob(1) });
+    const { view, openDetail } = makeView([newer, older], { bbbbbbbb: "a\nNew.\n", aaaaaaaa: "a\n" });
+    Object.assign(view, { selectRow: vi.fn() });
+    const container = new FakeElement("div");
+    view.renderCommitRow(container, newer, 0, {});
+    trigger(container).click();
+    await new Promise((done) => setTimeout(done, 0));
+    expect(openDetail).toHaveBeenCalledWith(expect.objectContaining({
+      base: { kind: "commit", commit: older },
+      target: { kind: "commit", commit: newer }
+    }));
+  });
+
+  it("names a raw row's states for screen readers", () => {
+    const newer = commit("bbbbbbbb", "vault backup", { parentHashes: ["aaaaaaaa"], blobBefore: blob(1), blobAfter: blob(2) });
+    const older = commit("aaaaaaaa", "Create", { changeType: "A", blobBefore: ZERO, blobAfter: blob(1) });
+    const { view } = makeView([newer, older], { bbbbbbbb: "a\nNew.\n", aaaaaaaa: "a\n" });
+    Object.assign(view, { currentContent: "a\nNew.\n", contentSearchMatches: new Map([["bbbbbbbb", { scope: "properties", snippet: "x" }]]) });
+    const container = new FakeElement("div");
+    view.renderCommitRow(container, newer, 0, { baselineHash: "bbbbbbbb" });
+    const label = trigger(container).getAttribute("aria-label")!;
+    expect(label).toContain("Same as now");
+    expect(label).toContain("Property match");
+    expect(label).toContain("Compare baseline");
+  });
+
+  it("reads a property match as one, and an unread member as no duplicate", () => {
+    const newer = commit("cccccccc", "vault backup: 3", { blobBefore: blob(2), blobAfter: blob(3) });
+    const middle = commit("bbbbbbbb", "vault backup: 2", { blobBefore: blob(1), blobAfter: blob(2) });
+    const { view } = makeView([newer, middle], {});
+    Object.assign(view, { contentSearchMatches: new Map([["cccccccc", { scope: "properties", snippet: "x" }]]) });
+    const merged = group([newer, middle], "2 consecutive edits merged");
+    view.expandedGroups.add(merged.id);
+    const container = new FakeElement("div");
+    view.renderEffectiveGroupRow(container, merged, 0, [merged], {});
+    const label = trigger(container).getAttribute("aria-label")!;
+    expect(label).toContain("Property match");
+    expect(label).not.toContain("Text match");
+    expect(container.find("git-note-history-duplicate-badge")).toHaveLength(0);
+    const expand = container.find("clickable-icon").find((element) => element.getAttribute("aria-label") === "Hide raw commits")!;
+    expect(expand.getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("does not read the first version twice on a cold open", () => {
+    const first = commit("aaaaaaaa", "Create");
+    const { view } = makeView([first], {});
+    const getFileContent = vi.fn(() => new Promise<string>(() => {}));
+    Object.assign(view, {
+      refiningGroups: true,
+      restoreButton: new FakeElement("button"),
+      selectedTimelineCommit: () => first,
+      plugin: { ...(view as unknown as { plugin: object }).plugin, gitClient: { getFileContent } }
+    });
+    (view as unknown as { syncActionBar: () => void }).syncActionBar();
+    expect(getFileContent).not.toHaveBeenCalled();
+  });
+
+  it("reads what the oldest member of the last read group is measured from", async () => {
+    // Versions 160 and 161 are one group (quick backups); its base, version 162, lies past the 160 read.
+    const commits = Array.from({ length: 170 }, (_, index) => commit(`c${String(index).padStart(7, "0")}`, "vault backup", {
+      blobBefore: blob(1000 - index - 1),
+      blobAfter: blob(1000 - index),
+      authoredAt: new Date(Date.UTC(2026, 0, 1, 0, 0) - index * (index >= 159 && index <= 160 ? 60_000 : 86_400_000)).toISOString()
+    }));
+    const { view } = makeView(commits, {}, true);
+    const getFileContent = vi.fn(async (_root: string, hash: string) => `text of ${hash}\n`);
+    Object.assign(view, {
+      refreshGeneration: 1, timeMachinePosition: -1, effectiveGroups: [], showRawCommits: false, showNamedMilestonesOnly: false,
+      plugin: { ...(view as unknown as { plugin: object; }).plugin, gitClient: { getFileContent } }
+    });
+    await (view as unknown as { refineEffectiveGroups: (generation: number) => Promise<void> }).refineEffectiveGroups(1);
+    const groups = (view as unknown as { effectiveGroups: EffectiveVersionGroup[] }).effectiveGroups;
+    const last = groups.find((item) => item.commits.some((member) => member.hash === "c0000159"))!;
+    expect(last.commits.length).toBeGreaterThan(1);
+    const base = excerptBase(commits, last.oldest, true);
+    expect(base?.kind === "version" && base.commit && getFileContent.mock.calls.some(([, hash]) => hash === base.commit!.hash)).toBe(true);
+  });
+});
+
