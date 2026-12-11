@@ -339,3 +339,16 @@ describe("detail view content leases", () => {
     }).canCollectToRecoveryBasket()).toBe(false);
   });
 });
+
+describe("restoring a version that matches the note", () => {
+  beforeEach(() => {
+    modalMocks.restoreOptions.length = 0;
+  });
+
+  it("does not open the whole-note restore when the version is the same as now", async () => {
+    const { view } = detailFixture(async () => "same text\n");
+    Object.assign(view, { baseContent: "same text\n", targetContent: "same text\n" });
+    await (view as unknown as { confirmFullRestore: () => Promise<void> }).confirmFullRestore();
+    expect(modalMocks.restoreOptions).toHaveLength(0);
+  });
+});

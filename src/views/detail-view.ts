@@ -412,10 +412,14 @@ export class GitHistoryDetailView extends ItemView {
     moreActions.addEventListener("click", (event) => this.openActionOptions(event));
 
     if (this.request.base.kind === "commit" && !this.request.readOnly) {
-      const restore = actions.createEl("button", { cls: "mod-cta git-note-history-restore-primary" });
+      // Compared with the note as it is now and identical: restoring would change nothing.
+      const same = this.hasCurrentContent()
+        && this.request.target.kind === "working"
+        && this.baseContent === this.targetContent;
+      const restore = actions.createEl("button", { cls: same ? "git-note-history-restore-primary" : "mod-cta git-note-history-restore-primary" });
       setIcon(restore.createSpan(), "history");
-      restore.createSpan({ text: tr("恢复", "Restore") });
-      restore.disabled = !this.hasCurrentContent();
+      restore.createSpan({ text: same ? tr("和现在一样", "Same as now") : tr("恢复", "Restore") });
+      restore.disabled = !this.hasCurrentContent() || same;
       restore.addEventListener("click", () => void this.confirmFullRestore());
     }
     if (this.request.readOnly) {
@@ -1728,6 +1732,10 @@ export class GitHistoryDetailView extends ItemView {
     const currentContent = await this.app.vault.read(file);
     if (!this.isContentContextCurrent(request, file, generation)) {
       new Notice(tr("对比已经切换，请重新发起恢复。", "The compare has changed; start the restore again."));
+      return;
+    }
+    if (currentContent === targetContent) {
+      new Notice(tr("当前笔记已经与这一版相同，无需恢复。", "The note already matches this version; there is nothing to restore."));
       return;
     }
     new RestorePreviewModal(this.app, {
