@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+- **Deletions read as deletions.** A version that only removed lines now shows the line it removed, instead of a line it kept as if it were new. Each excerpt comes from a line-by-line comparison of the changed part, so a properties edit names only the properties that changed (*a, e*, not *a, b, c*).
+- **Branches and merges:** a version is compared with the version it was made from. When the log interleaved another branch, the row could show that branch's change as its own (*+ \<picture\>*).
+- **The excerpt and *View these changes* agree while a search filters the timeline.** Both compare with the version just before, even when the search hides it.
+- **Changes that were hidden now show:** an added image shows its file name instead of *Blank lines or formatting only*, a sentence added to the end of a long paragraph is shown from where it starts, and a heading inside a code block no longer counts as the section.
+- **Long property lists stay fast:** changing the first and last of 4,000 tags takes under a millisecond to describe, down from about a quarter of a second.
+- **Switching notes frees the previous note's excerpts** instead of keeping them for as long as the sidebar stays open.
+- **Screen readers hear what a row shows:** the row's name is its change sentence (*Added: …*, *Removed: …*) and section, in the default list, in raw commits and in the members of an expanded group.
+- **A title you wrote stays the title:** *Sync meeting moved to Friday* or *Backup plan for the trip* is no longer taken for a backup tool's message; *sync*, *sync: 2026-12-11* and *vault backup: …* still are.
+- **Raw commits and the members of an expanded group read like the default rows:** a rename is titled *Renamed note*, backup rows leave out the author, and members show what they changed and their date.
+- **The last row before the read limit says what it changed,** and a version older than the 160 read for the timeline is checked before *Restore this version* is offered, so it too turns into *Same as now* when it matches the note.
+- **The compare does not offer a restore that would change nothing:** comparing a version with the note as it is now, when the two are the same, shows a disabled *Same as now* instead of *Restore*.
+- **A change of list level is its own version:** a child item moved out to the parent level is no longer folded away as a whitespace-only change.
+- **Yesterday stays yesterday across a clock change:** rows from the day before a daylight-saving change no longer show their date as if they were older.
+- The sentence under a hand-written title may wrap onto a second line, like the one that takes the title's place. Row buttons show while you point at the row, while it has keyboard focus, and while a merged row is expanded.
+
 ## 0.15.0 — 2026-12-10
 
 - **Each version says what it changed.** Timeline rows now show the sentence a version added, or the one it removed (struck through), with the heading it sits under. When the commit message is a backup tool's (*vault backup: …*) or a merged run of edits, that sentence becomes the row title, so a history written by Obsidian Git's auto-backup reads as content. Rows older than yesterday show their date as well as the time. Worked out from text already read for the timeline: no extra Git calls.
