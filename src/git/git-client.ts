@@ -66,7 +66,9 @@ import {
 import type { GitHistoryHealthSnapshot } from "../health/types";
 
 const TRAILING_GROUP_SEPARATOR = new RegExp(`${String.fromCharCode(0x1d)}(?:\\r?\\n)?$`);
-const LOG_FORMAT = "%x1e%H%x1f%h%x1f%an%x1f%ae%x1f%aI%x1f%s%x1f%B%x1d";
+/** Log record read by `parseGitLog`; the parents come last so older seven-field records still parse. */
+export const GIT_LOG_FORMAT = "%x1e%H%x1f%h%x1f%an%x1f%ae%x1f%aI%x1f%s%x1f%B%x1f%P%x1d";
+const LOG_FORMAT = GIT_LOG_FORMAT;
 const REVIEW_LOG_FORMAT = "%x1e%H%x1f%h%x1f%aI%x1f%s%x1d";
 const WORK_EVENT_LOG_FORMAT =
   "%x1e%H%x1f%h%x1f%P%x1f%an%x1f%ae%x1f%aI%x1f%cI%x1f%s%x1f%B%x1d";

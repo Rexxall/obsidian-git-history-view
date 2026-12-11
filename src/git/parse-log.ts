@@ -74,7 +74,7 @@ export function parseGitLog(raw: string, currentPath: string): GitCommitVersion[
     const fields = header.split(FIELD_SEPARATOR);
     if (fields.length < 6) continue;
 
-    const [hash, shortHash, authorName, authorEmail, authoredAt, subject = "", messageBody = ""] =
+    const [hash, shortHash, authorName, authorEmail, authoredAt, subject = "", messageBody = "", parents] =
       fields;
     if (!hash || !shortHash || !authorName || !authorEmail || !authoredAt) continue;
 
@@ -100,7 +100,8 @@ export function parseGitLog(raw: string, currentPath: string): GitCommitVersion[
       changeType: relevantEntry?.status.charAt(0) || "M",
       addedLines: 0,
       deletedLines: 0,
-      trailers: parseCommitTrailers(messageBody)
+      trailers: parseCommitTrailers(messageBody),
+      ...(parents === undefined ? {} : { parentHashes: parents.trim().split(/\s+/).filter(Boolean) })
     });
 
     const pathChange = entries.find(

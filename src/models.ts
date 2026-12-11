@@ -16,6 +16,8 @@ export interface GitCommitVersion {
   addedLines: number;
   deletedLines: number;
   trailers: Record<string, string>;
+  /** Parent commits as Git recorded them; absent when the log was read without them. */
+  parentHashes?: string[];
 }
 
 export interface GitFileStatus {

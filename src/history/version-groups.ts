@@ -24,8 +24,19 @@ export function contentFingerprint(content: string): string {
   return `${content.length.toString(36)}-${(hash >>> 0).toString(36)}`;
 }
 
+/**
+ * The text with blank lines, trailing spaces and runs of inner spaces ignored. Leading indentation is
+ * kept: in Markdown it decides a list item's level and whether a line is code.
+ */
 function normalizedContent(content: string): string {
-  return content.replace(/\s+/g, " ").trim();
+  return content
+    .split(/\r\n?|\n/)
+    .map((line) => {
+      const indent = /^[ \t]*/.exec(line)![0];
+      return indent + line.slice(indent.length).replace(/\s+/g, " ").trimEnd();
+    })
+    .filter((line) => line.trim().length > 0)
+    .join("\n");
 }
 
 function authoredTime(commit: GitCommitVersion): number {
