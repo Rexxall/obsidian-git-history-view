@@ -18,6 +18,11 @@ export interface GitCommitVersion {
   trailers: Record<string, string>;
   /** Parent commits as Git recorded them; absent when the log was read without them. */
   parentHashes?: string[];
+  /** For a rename or copy, the path at the parent. */
+  previousPath?: string;
+  /** The note's blob before and after this commit, when the log was read with `--raw` (all zeros: absent). */
+  blobBefore?: string;
+  blobAfter?: string;
 }
 
 export interface GitFileStatus {

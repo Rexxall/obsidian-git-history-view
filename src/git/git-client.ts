@@ -360,7 +360,7 @@ export class GitClient {
     repositoryPath: string,
     maxCommits: number
   ): Promise<{ log: string; numStat: string }> {
-    const run = (format: string, detail: string): Promise<string> =>
+    const run = (format: string, ...detail: string[]): Promise<string> =>
       this.runGit(context.repositoryRoot, [
         "-c",
         "core.quotePath=false",
@@ -369,7 +369,7 @@ export class GitClient {
         "--find-renames",
         `--max-count=${maxCommits + 1}`,
         format,
-        detail,
+        ...detail,
         "--",
         repositoryPath
       ]).catch((error: unknown) => {
@@ -377,7 +377,9 @@ export class GitClient {
         throw error;
       });
     const [log, numStat] = await Promise.all([
-      run(`--format=${LOG_FORMAT}`, "--name-status"),
+      // `--raw` also gives the note's blob before and after each commit, so the timeline can tell which
+      // listed version a commit was made from without reading anything else.
+      run(`--format=${LOG_FORMAT}`, "--raw", "--no-abbrev"),
       run("--format=%x1e%H", "--numstat")
     ]);
     return { log, numStat };
@@ -767,6 +769,25 @@ export class GitClient {
       beforeFingerprint,
       afterFingerprint
     };
+  }
+
+  /** One commit's own metadata (time, author, subject), for a version the note's log does not list. */
+  async getCommitVersion(
+    repositoryRoot: string,
+    commitHash: string,
+    historicalPath: string
+  ): Promise<GitCommitVersion | null> {
+    if (!/^[0-9a-f]{7,64}$/i.test(commitHash)) return null;
+    const output = await this.runGit(repositoryRoot, [
+      "-c",
+      "core.quotePath=false",
+      "log",
+      "-1",
+      "--no-walk",
+      `--format=${LOG_FORMAT}`,
+      commitHash
+    ]);
+    return parseGitLog(output, historicalPath)[0] ?? null;
   }
 
   async getFileContent(

@@ -24,19 +24,105 @@ export function contentFingerprint(content: string): string {
   return `${content.length.toString(36)}-${(hash >>> 0).toString(36)}`;
 }
 
+/** The characters `\s` matches, the same set 0.15.0 collapsed. */
+function isSpace(code: number): boolean {
+  if (code > 32 && code < 160) return false;
+  return code === 32 || (code >= 9 && code <= 13) || code === 160 || code === 0x1680
+    || (code >= 0x2000 && code <= 0x200a) || code === 0x2028 || code === 0x2029
+    || code === 0x202f || code === 0x205f || code === 0x3000 || code === 0xfeff;
+}
+
+/** A list item (`- `, `* `, `+ `, `1. `, `1) `) starts at `index`. */
+function listItemAt(text: string, index: number): boolean {
+  const code = text.charCodeAt(index);
+  let cursor = index;
+  if (code === 45 || code === 42 || code === 43) cursor += 1;
+  else {
+    while (cursor < text.length && text.charCodeAt(cursor) >= 48 && text.charCodeAt(cursor) <= 57) cursor += 1;
+    if (cursor === index || (text[cursor] !== "." && text[cursor] !== ")")) return false;
+    cursor += 1;
+  }
+  const after = text.charCodeAt(cursor);
+  return after === 32 || after === 9;
+}
+
 /**
- * The text with blank lines, trailing spaces and runs of inner spaces ignored. Leading indentation is
- * kept: in Markdown it decides a list item's level and whether a line is code.
+ * Skips the whitespace run at `index` (up to `end`). Returns where it stops and, when the run ends a
+ * line and the next line is a list item, that item's indentation (its level); -1 otherwise.
  */
-function normalizedContent(content: string): string {
-  return content
-    .split(/\r\n?|\n/)
-    .map((line) => {
-      const indent = /^[ \t]*/.exec(line)![0];
-      return indent + line.slice(indent.length).replace(/\s+/g, " ").trimEnd();
-    })
-    .filter((line) => line.trim().length > 0)
-    .join("\n");
+function skipSpace(text: string, index: number, end: number): { stop: number; level: number } {
+  let cursor = index;
+  let lineStart = index === 0 ? 0 : -1;
+  while (cursor < end && isSpace(text.charCodeAt(cursor))) {
+    const code = text.charCodeAt(cursor);
+    if (code === 10 || code === 13) lineStart = cursor + 1;
+    cursor += 1;
+  }
+  if (lineStart < 0 || cursor >= text.length || !listItemAt(text, cursor)) return { stop: cursor, level: -1 };
+  let level = 0;
+  for (let position = lineStart; position < cursor; position += 1) level += text.charCodeAt(position) === 9 ? 4 : 1;
+  return { stop: cursor, level };
+}
+
+const CHUNK = 4096;
+
+/** Length of the common start of two strings, compared natively a chunk at a time. */
+function commonPrefix(a: string, b: string): number {
+  const limit = Math.min(a.length, b.length);
+  let index = 0;
+  while (index + CHUNK <= limit && a.slice(index, index + CHUNK) === b.slice(index, index + CHUNK)) index += CHUNK;
+  while (index < limit && a.charCodeAt(index) === b.charCodeAt(index)) index += 1;
+  return index;
+}
+
+function commonSuffix(a: string, b: string, limit: number): number {
+  let length = 0;
+  while (length + CHUNK <= limit && a.slice(a.length - length - CHUNK, a.length - length) === b.slice(b.length - length - CHUNK, b.length - length)) length += CHUNK;
+  while (length < limit && a.charCodeAt(a.length - 1 - length) === b.charCodeAt(b.length - 1 - length)) length += 1;
+  return length;
+}
+
+/**
+ * The two texts differ only in whitespace: runs of spaces, line breaks and blank lines count as one
+ * space, as in 0.15.0, except a list item's indentation, which decides its level. The shared start and
+ * end are skipped natively, and only the middle is walked, without building normalized copies.
+ */
+export function sameIgnoringSpace(a: string, b: string): boolean {
+  if (a === b) return true;
+  let start = commonPrefix(a, b);
+  // Back up to the start of the line (whether it opens a list item depends on what follows), then to
+  // the end of the last shared word, so a whitespace run is never cut in two.
+  start = Math.max(a.lastIndexOf("\n", start - 1), a.lastIndexOf("\r", start - 1)) + 1;
+  while (start > 0 && isSpace(a.charCodeAt(start - 1))) start -= 1;
+  const suffix = commonSuffix(a, b, Math.min(a.length, b.length) - start);
+  let endA = a.length - suffix;
+  let endB = b.length - suffix;
+  // Move forward to the start of the next shared word, for the same reason.
+  while (endA < a.length && isSpace(a.charCodeAt(endA))) {
+    endA += 1;
+    endB += 1;
+  }
+  let i = start;
+  let j = start;
+  for (;;) {
+    const aSpace = i < endA && isSpace(a.charCodeAt(i));
+    const bSpace = j < endB && isSpace(b.charCodeAt(j));
+    if (aSpace || bSpace || i === 0) {
+      const left = skipSpace(a, i, endA);
+      const right = skipSpace(b, j, endB);
+      const leading = i === 0;
+      i = left.stop;
+      j = right.stop;
+      // Whitespace at the very start or end of a note counts as none; between words both sides need it.
+      const atEdge = leading || (i >= a.length && j >= b.length);
+      if (!atEdge && aSpace !== bSpace) return false;
+      if (left.level !== right.level) return false;
+    }
+    if (i >= endA || j >= endB) return i >= endA && j >= endB;
+    if (a.charCodeAt(i) !== b.charCodeAt(j)) return false;
+    i += 1;
+    j += 1;
+  }
 }
 
 function authoredTime(commit: GitCommitVersion): number {
@@ -65,13 +151,18 @@ function canJoin(
   if (isSpecial(newer, state) || isSpecial(older, state)) {
     return { join: false, duplicate: false, whitespaceOnly: false };
   }
+  // Only a straight line of edits is one group: when the newer commit did not start from the older
+  // one's text (they sit on parallel branches), the group's net change would mix the two.
+  if (newer.blobBefore && older.blobAfter && newer.blobBefore !== older.blobAfter) {
+    return { join: false, duplicate: false, whitespaceOnly: false };
+  }
   const newerContent = contents?.get(newer.hash);
   const olderContent = contents?.get(older.hash);
   const exactDuplicate = newerContent !== undefined && olderContent !== undefined && newerContent === olderContent;
   const whitespaceOnly = !exactDuplicate
     && newerContent !== undefined
     && olderContent !== undefined
-    && normalizedContent(newerContent) === normalizedContent(olderContent);
+    && sameIgnoringSpace(newerContent, olderContent);
   if (exactDuplicate || whitespaceOnly) {
     return { join: true, duplicate: exactDuplicate, whitespaceOnly };
   }

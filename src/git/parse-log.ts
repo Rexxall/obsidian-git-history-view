@@ -15,6 +15,9 @@ interface NameStatusEntry {
   status: string;
   oldPath?: string;
   path: string;
+  /** From `--raw`: the file's blob before and after the commit (all zeros when it did not exist). */
+  blobBefore?: string;
+  blobAfter?: string;
 }
 
 const LEADING_RECORD_SEPARATOR = new RegExp(`^${String.fromCharCode(0x1e)}`);
@@ -36,11 +39,23 @@ export interface GitCommitMetadata {
   body: string;
 }
 
+/** One `--name-status` line, or one `--raw` line (`:mode mode blob blob STATUS\tpath`). */
 function parseNameStatusLine(line: string): NameStatusEntry | null {
   const parts = line.split("\t");
-  const status = parts[0]?.trim();
+  let status = parts[0]?.trim();
   if (!status) return null;
+  let blobs: { blobBefore: string; blobAfter: string } | null = null;
+  if (status.startsWith(":")) {
+    const fields = status.slice(1).split(/\s+/);
+    if (fields.length < 5) return null;
+    blobs = { blobBefore: fields[2]!, blobAfter: fields[3]! };
+    status = fields[4]!;
+  }
+  const entry = parseEntry(status, parts);
+  return entry && blobs ? { ...entry, ...blobs } : entry;
+}
 
+function parseEntry(status: string, parts: string[]): NameStatusEntry | null {
   if ((status.startsWith("R") || status.startsWith("C")) && parts.length >= 3) {
     const oldPath = parts[1];
     const path = parts[2];
@@ -101,7 +116,10 @@ export function parseGitLog(raw: string, currentPath: string): GitCommitVersion[
       addedLines: 0,
       deletedLines: 0,
       trailers: parseCommitTrailers(messageBody),
-      ...(parents === undefined ? {} : { parentHashes: parents.trim().split(/\s+/).filter(Boolean) })
+      ...(parents === undefined ? {} : { parentHashes: parents.trim().split(/\s+/).filter(Boolean) }),
+      ...(relevantEntry?.oldPath && relevantEntry.path === pathAtCommit ? { previousPath: relevantEntry.oldPath } : {}),
+      ...(relevantEntry?.blobBefore ? { blobBefore: relevantEntry.blobBefore } : {}),
+      ...(relevantEntry?.blobAfter ? { blobAfter: relevantEntry.blobAfter } : {})
     });
 
     const pathChange = entries.find(

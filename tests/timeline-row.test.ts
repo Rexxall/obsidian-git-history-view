@@ -73,6 +73,14 @@ describe("the version a row compares against", () => {
     expect(changeExcerpt(read(logNext.hash, "README.md"), read(feature.hash, "README.md")).text).toBe("<picture>");
     expect(excerptBase(commits, feature, false)).toMatchObject({ kind: "version", hash: base.hash });
     expect(excerptForVersions(commits, feature, feature, false, read)).toMatchObject({ kind: "added", text: "Use it from your AI agent" });
+
+    // Read the way the timeline reads it (--raw): the blob the commit started from names its base.
+    const rawLog = run(["-c", "core.quotePath=false", "log", "--follow", "--find-renames", `--format=${GIT_LOG_FORMAT}`, "--raw", "--no-abbrev", "--", "README.md"]);
+    const rawCommits = parseGitLog(rawLog, "README.md");
+    const rawFeature = rawCommits.find((item) => item.subject === "Add an agent skill")!;
+    expect(rawFeature.blobBefore).toMatch(/^[0-9a-f]{40}$/);
+    expect(excerptBase(rawCommits, rawFeature, false)).toMatchObject({ kind: "version", commit: { subject: "Base" } });
+    expect(excerptForVersions(rawCommits, rawFeature, rawFeature, false, read)).toMatchObject({ kind: "added", text: "Use it from your AI agent" });
   });
 
   it("ignores search filters: the base is the next version of the full log", () => {

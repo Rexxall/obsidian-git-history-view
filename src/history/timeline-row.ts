@@ -24,15 +24,24 @@ export function excerptBase(
 ): ExcerptBase | null {
   const index = commits.findIndex((commit) => commit.hash === oldest.hash);
   const next = index >= 0 ? commits[index + 1] : undefined;
-  const parents = oldest.parentHashes;
-  if (parents) {
-    const parent = parents[0];
+  // The note's path at the parent: a rename's old path, which Git gives with the rename.
+  const parentPath = oldest.previousPath
+    ?? (["R", "C"].includes(oldest.changeType) && next ? next.historicalPath : oldest.historicalPath);
+  const parent = oldest.parentHashes?.[0];
+  if (oldest.blobBefore !== undefined) {
+    // The blob the commit started from names the version: in a straight history it is the next entry,
+    // and no other text has to be read.
+    if (/^0+$/.test(oldest.blobBefore)) return { kind: "root" };
+    const older = index >= 0 ? commits.slice(index + 1) : [];
+    const listed = older.find((commit) => commit.blobAfter === oldest.blobBefore);
+    if (listed) return { kind: "version", hash: listed.hash, path: listed.historicalPath, commit: listed };
+    return parent ? { kind: "version", hash: parent, path: parentPath } : null;
+  }
+  if (oldest.parentHashes) {
     if (!parent || oldest.changeType === "A") return { kind: "root" };
     const listed = next?.hash === parent ? next : commits.find((commit) => commit.hash === parent);
     if (listed) return { kind: "version", hash: listed.hash, path: listed.historicalPath, commit: listed };
-    // A rename's old path is the path the next entry was read under.
-    const path = ["R", "C"].includes(oldest.changeType) && next ? next.historicalPath : oldest.historicalPath;
-    return { kind: "version", hash: parent, path };
+    return { kind: "version", hash: parent, path: parentPath };
   }
   if (next) return { kind: "version", hash: next.hash, path: next.historicalPath, commit: next };
   return index >= 0 && !hasMoreHistory ? { kind: "root" } : null;
@@ -70,6 +79,7 @@ export function excerptLabel(excerpt: ChangeExcerpt): string {
     case "created": return excerpt.text ? tr(`新建 · ${excerpt.text}`, `New · ${excerpt.text}`) : tr("新建", "New");
     case "blank": return tr("只改了空行或格式", "Blank lines or formatting only");
     case "unchanged": return "";
+    case "formatted": return tr(`改了格式 · ${excerpt.text}`, `Formatting · ${excerpt.text}`);
     default: return excerpt.text;
   }
 }
@@ -100,8 +110,8 @@ export interface TimelineRowText {
   excerpt: ChangeExcerpt | null;
   /** Backup rows say nothing about who wrote them, since one person's backup tool wrote them all. */
   showAuthor: boolean;
-  /** Accessible name for the row: what it shows, then `time`. */
-  label: (time: string) => string;
+  /** Accessible name for the row: what it shows, any states shown on it (`extras`), then `time`. */
+  label: (time: string, extras?: readonly string[]) => string;
 }
 
 /** Title, excerpt and accessible name for one timeline row. */
@@ -113,11 +123,13 @@ export function timelineRowText(input: TimelineRowInput): TimelineRowText {
   return {
     changeIsTitle,
     excerpt,
-    showAuthor: !changeIsTitle,
-    label: (time) => [
+    // A backup tool's rows never name the author: one person's tool wrote them all.
+    showAuthor: !changeIsTitle && !isGenericSubject(input.subject),
+    label: (time, extras = []) => [
       changeIsTitle ? "" : input.summary,
       excerpt ? spokenExcerpt(excerpt) : "",
       excerpt?.heading ? tr(`位于 ${excerpt.heading}`, `in ${excerpt.heading}`) : "",
+      ...extras,
       time
     ].filter(Boolean).join(", ")
   };
