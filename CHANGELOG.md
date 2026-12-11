@@ -3,19 +3,22 @@
 ## Unreleased
 
 - **Deletions read as deletions.** A version that only removed lines now shows the line it removed, instead of a line it kept as if it were new. Each excerpt comes from a line-by-line comparison of the changed part, so a properties edit names only the properties that changed (*a, e*, not *a, b, c*).
-- **Branches and merges:** a version is compared with the version it was made from. When the log interleaved another branch, the row could show that branch's change as its own (*+ \<picture\>*).
+- **Branches and merges:** a version is compared with the version it was made from. When the log interleaved another branch, the row could show that branch's change as its own (*+ \<picture\>*). Edits made on two parallel branches are no longer merged into one row, and a parent that is not in the note's own history opens with its own time and subject. Git already names that version in the log the timeline reads, so this costs no extra Git calls in a straight history.
 - **The excerpt and *View these changes* agree while a search filters the timeline.** Both compare with the version just before, even when the search hides it.
-- **Changes that were hidden now show:** an added image shows its file name instead of *Blank lines or formatting only*, a sentence added to the end of a long paragraph is shown from where it starts, and a heading inside a code block no longer counts as the section.
+- **Changes that were hidden now show:** an added image shows its file name instead of *Blank lines or formatting only*, an embedded section shows its name (*#Overview*), a sentence added to the end of a long paragraph is shown from where it starts, and a heading inside a code block no longer counts as the section.
+- **Ticking a task or making a word bold is a formatting change** (*Formatting · Review*), not a deletion of the words that are still there.
 - **Long property lists stay fast:** changing the first and last of 4,000 tags takes under a millisecond to describe, down from about a quarter of a second.
+- **Long notes group faster:** sorting 100 versions of a 4,000-line note into rows takes about 10 ms instead of about 160 ms.
 - **Switching notes frees the previous note's excerpts** instead of keeping them for as long as the sidebar stays open.
 - **Screen readers hear what a row shows:** the row's name is its change sentence (*Added: …*, *Removed: …*) and section, in the default list, in raw commits and in the members of an expanded group.
 - **A title you wrote stays the title:** *Sync meeting moved to Friday* or *Backup plan for the trip* is no longer taken for a backup tool's message; *sync*, *sync: 2026-12-11* and *vault backup: …* still are.
-- **Raw commits and the members of an expanded group read like the default rows:** a rename is titled *Renamed note*, backup rows leave out the author, and members show what they changed and their date.
-- **The last row before the read limit says what it changed,** and a version older than the 160 read for the timeline is checked before *Restore this version* is offered, so it too turns into *Same as now* when it matches the note.
-- **The compare does not offer a restore that would change nothing:** comparing a version with the note as it is now, when the two are the same, shows a disabled *Same as now* instead of *Restore*.
-- **A change of list level is its own version:** a child item moved out to the parent level is no longer folded away as a whitespace-only change.
+- **Raw commits and the members of an expanded group read like the default rows:** a rename is titled *Renamed note*, backup rows leave out the author, and members show what they changed and their date. Clicking a member opens that change, the same one its line describes.
+- **The last row before the read limit says what it changed,** and a version older than the 160 read for the timeline is checked before *Restore this version* can be pressed, so it too turns into *Same as now* when it matches the note, on its row as well. A rename at the end of the list is measured from its old path.
+- **The compare does not offer a restore that would change nothing:** comparing a version with the note as it is now, when the two are the same, shows a disabled *Same as now* instead of *Restore*. The compare follows edits saved to the note, so the button comes back once the two differ.
+- **A change of list level is its own version:** a child item moved out to the parent level is no longer folded away as a whitespace-only change. Other whitespace (spaces, blank lines, a line break inside a paragraph) still folds as before.
 - **Yesterday stays yesterday across a clock change:** rows from the day before a daylight-saving change no longer show their date as if they were older.
-- The sentence under a hand-written title may wrap onto a second line, like the one that takes the title's place. Row buttons show while you point at the row, while it has keyboard focus, and while a merged row is expanded.
+- The sentence under a hand-written title may wrap onto a second line, like the one that takes the title's place. Row buttons show while you point at the row, while it has keyboard focus, while a merged row is expanded, and while a raw commit is picked for a two-version compare.
+- Screen readers also hear a merged row's size, *includes deletions*, *Same as now* and search matches, and a member's *Duplicate content* and match.
 
 ## 0.15.0 — 2026-12-10
 
