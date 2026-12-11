@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.15.1 — 2026-12-11
 
 - **Deletions read as deletions.** A version that only removed lines now shows the line it removed, instead of a line it kept as if it were new. Each excerpt comes from a line-by-line comparison of the changed part, so a properties edit names only the properties that changed (*a, e*, not *a, b, c*).
 - **Branches and merges:** a version is compared with the version it was made from. When the log interleaved another branch, the row could show that branch's change as its own (*+ \<picture\>*). Edits made on two parallel branches are no longer merged into one row, even when one branch had changed the note back to the text the other started from, and a version made from a commit that touched only other files opens against the last commit that changed the note, with its own time and subject. Git already names that version in the log the timeline reads, so this costs no extra Git calls in a straight history.
