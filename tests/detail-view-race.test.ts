@@ -354,19 +354,75 @@ describe("restoring a version that matches the note", () => {
 });
 
 describe("the compare follows edits saved to the note", () => {
-  it("reloads when the note was saved with other text, so Same as now does not stay locked", async () => {
-    const { view } = detailFixture(async () => "edited text\n");
+  class FakeButton {
+    disabled = false;
+    text = "";
+    classes = new Set<string>();
+    attributes = new Map<string, string>();
+    isConnected = true;
+    toggleClass(name: string, on: boolean): void { if (on) this.classes.add(name); else this.classes.delete(name); }
+    setAttribute(key: string, value: string): void { this.attributes.set(key, value); }
+    removeAttribute(key: string): void { this.attributes.delete(key); }
+    empty(): void { this.text = ""; }
+    createSpan(options?: { text?: string }): FakeButton { if (options?.text) this.text = options.text; return this; }
+  }
+
+  function sameAsNowFixture(read: () => Promise<string>) {
+    const fixture = detailFixture(read);
     const loadComparison = vi.fn(async () => {});
-    Object.assign(view, { baseContent: "same text\n", targetContent: "same text\n", loadComparison });
-    await (view as unknown as { reloadIfNoteChanged: () => Promise<void> }).reloadIfNoteChanged();
-    expect(loadComparison).toHaveBeenCalledTimes(1);
+    const render = vi.fn();
+    const button = new FakeButton();
+    Object.assign(fixture.view, {
+      baseContent: "same text\n",
+      targetContent: "same text\n",
+      currentChangeIndex: 4,
+      loadComparison,
+      render,
+      restoreButton: button,
+      liveWorkingContent: null
+    });
+    (fixture.view as unknown as { syncRestoreButton: () => void }).syncRestoreButton();
+    return { ...fixture, loadComparison, render, button };
+  }
+
+  const refresh = (view: unknown): Promise<void> =>
+    (view as { refreshSameAsNow: () => Promise<void> }).refreshSameAsNow();
+
+  it("turns Same as now back into Restore after a save, without rebuilding the page", async () => {
+    const { view, loadComparison, render, button } = sameAsNowFixture(async () => "edited text\n");
+    expect(button.disabled).toBe(true);
+    await refresh(view);
+    expect(button.disabled).toBe(false);
+    expect(loadComparison).not.toHaveBeenCalled();
+    expect(render).not.toHaveBeenCalled();
+    expect((view as unknown as { currentChangeIndex: number }).currentChangeIndex).toBe(4);
   });
 
-  it("does not reload when the saved text is what the compare shows", async () => {
-    const { view } = detailFixture(async () => "same text\n");
-    const loadComparison = vi.fn(async () => {});
-    Object.assign(view, { baseContent: "same text\n", targetContent: "same text\n", loadComparison });
-    await (view as unknown as { reloadIfNoteChanged: () => Promise<void> }).reloadIfNoteChanged();
-    expect(loadComparison).not.toHaveBeenCalled();
+  it("does not read the note for a compare of two commits", async () => {
+    const { view, read } = sameAsNowFixture(async () => "edited text\n");
+    const request = (view as unknown as { request: DetailRequest }).request;
+    Object.assign(view, { request: { ...request, target: { kind: "commit", commit: commit() } } });
+    await refresh(view);
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it("does not fail when the note was deleted before the save was checked", async () => {
+    const { view, button } = sameAsNowFixture(async () => { throw new Error("gone"); });
+    await expect(refresh(view)).resolves.toBeUndefined();
+    expect(button.disabled).toBe(true);
+  });
+
+  it("drops a pending check when the compare changes", async () => {
+    const clearTimeout = vi.fn();
+    vi.stubGlobal("window", { clearTimeout, setTimeout: vi.fn(() => 7) });
+    try {
+      const { view } = sameAsNowFixture(async () => "x");
+      Object.assign(view, { modifyTimer: 7 });
+      await view.setRequest({ ...request(), initialMode: "side-by-side" });
+      expect(clearTimeout).toHaveBeenCalledWith(7);
+      expect((view as unknown as { modifyTimer: number | null }).modifyTimer).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

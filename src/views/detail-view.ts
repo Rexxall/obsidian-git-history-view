@@ -193,6 +193,9 @@ export class GitHistoryDetailView extends ItemView {
   private narrowLayout = false;
   private resizeObserver: ResizeObserver | null = null;
   private modifyTimer: number | null = null;
+  /** The note's text as last saved, read after a save; null until a save is seen after the compare loaded. */
+  private liveWorkingContent: string | null = null;
+  private restoreButton: HTMLButtonElement | null = null;
   private historyCommits: GitCommitVersion[] = [];
   private historyContext: GitRepositoryContext | null = null;
   private historyLoadedFor = "";
@@ -216,6 +219,7 @@ export class GitHistoryDetailView extends ItemView {
   }
 
   async setRequest(request: DetailRequest): Promise<void> {
+    this.clearModifyTimer();
     if (this.request?.filePath !== request.filePath) {
       this.historyCommits = [];
       this.historyLoadedFor = "";
@@ -283,8 +287,7 @@ export class GitHistoryDetailView extends ItemView {
   }
 
   async onClose(): Promise<void> {
-    if (this.modifyTimer !== null) window.clearTimeout(this.modifyTimer);
-    this.modifyTimer = null;
+    this.clearModifyTimer();
     this.generation += 1;
     this.contentGeneration = -1;
     this.loading = false;
@@ -293,27 +296,59 @@ export class GitHistoryDetailView extends ItemView {
     this.restoreFocusLayout();
   }
 
-  /** A compare with the working copy follows saves to the note, a moment after the last one. */
-  private onNoteModified(file: TAbstractFile): void {
-    const request = this.request;
-    if (!request || request.readOnly || file !== this.file) return;
-    if (request.base.kind !== "working" && request.target.kind !== "working") return;
+  private clearModifyTimer(): void {
     if (this.modifyTimer !== null) window.clearTimeout(this.modifyTimer);
+    this.modifyTimer = null;
+  }
+
+  /** The compare shows the note as it was when it opened; only whether restoring would change anything follows saves. */
+  private comparesWithWorkingCopy(): boolean {
+    const request = this.request;
+    return !!request && !request.readOnly && request.base.kind === "commit" && request.target.kind === "working";
+  }
+
+  private onNoteModified(file: TAbstractFile): void {
+    if (file !== this.file || !this.comparesWithWorkingCopy()) return;
+    this.clearModifyTimer();
     this.modifyTimer = window.setTimeout(() => {
       this.modifyTimer = null;
-      void this.reloadIfNoteChanged();
+      void this.refreshSameAsNow();
     }, 400);
   }
 
-  /** Reloads only when the saved text differs from what the compare shows. */
-  private async reloadIfNoteChanged(): Promise<void> {
+  /** Reads the saved note once and updates the restore button; the page, its scroll and the current change stay. */
+  private async refreshSameAsNow(): Promise<void> {
     const request = this.request;
     const file = this.file;
-    if (!request || !file || this.loading) return;
-    const content = await this.app.vault.read(file);
+    if (!file || !this.comparesWithWorkingCopy()) return;
+    let content: string;
+    try {
+      content = await this.app.vault.read(file);
+    } catch {
+      return;
+    }
     if (this.request !== request || this.file !== file) return;
-    const shown = request.target.kind === "working" ? this.targetContent : this.baseContent;
-    if (content !== shown) await this.loadComparison();
+    this.liveWorkingContent = content;
+    this.syncRestoreButton();
+  }
+
+  private isSameAsNow(): boolean {
+    return this.hasCurrentContent()
+      && this.comparesWithWorkingCopy()
+      && this.baseContent === (this.liveWorkingContent ?? this.targetContent);
+  }
+
+  private syncRestoreButton(): void {
+    const restore = this.restoreButton;
+    if (!restore?.isConnected) return;
+    const same = this.isSameAsNow();
+    restore.disabled = !this.hasCurrentContent() || same;
+    restore.toggleClass("mod-cta", !same);
+    restore.empty();
+    setIcon(restore.createSpan(), "history");
+    restore.createSpan({ text: same ? tr("和现在一样", "Same as now") : tr("恢复", "Restore") });
+    if (same) restore.setAttribute("aria-label", tr("这一版和笔记现在的内容一样，恢复不会改变任何东西", "This version matches the note as it is now; restoring it would change nothing"));
+    else restore.removeAttribute("aria-label");
   }
 
   private async loadComparison(): Promise<void> {
@@ -322,6 +357,7 @@ export class GitHistoryDetailView extends ItemView {
     const generation = ++this.generation;
     this.contentGeneration = -1;
     this.baseContent = "";
+    this.liveWorkingContent = null;
     this.targetContent = "";
     this.changeMap = [];
     this.currentChangeIndex = 0;
@@ -440,13 +476,9 @@ export class GitHistoryDetailView extends ItemView {
 
     if (this.request.base.kind === "commit" && !this.request.readOnly) {
       // Compared with the note as it is now and identical: restoring would change nothing.
-      const same = this.hasCurrentContent()
-        && this.request.target.kind === "working"
-        && this.baseContent === this.targetContent;
-      const restore = actions.createEl("button", { cls: same ? "git-note-history-restore-primary" : "mod-cta git-note-history-restore-primary" });
-      setIcon(restore.createSpan(), "history");
-      restore.createSpan({ text: same ? tr("和现在一样", "Same as now") : tr("恢复", "Restore") });
-      restore.disabled = !this.hasCurrentContent() || same;
+      const restore = actions.createEl("button", { cls: "mod-cta git-note-history-restore-primary" });
+      this.restoreButton = restore;
+      this.syncRestoreButton();
       restore.addEventListener("click", () => void this.confirmFullRestore());
     }
     if (this.request.readOnly) {
