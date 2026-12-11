@@ -88,3 +88,75 @@ describe("isGenericSubject", () => {
     expect(isGenericSubject("Send draft to editor")).toBe(false);
   });
 });
+
+describe("0.15.0 review regressions", () => {
+  it("reports a pure deletion as removed, not the kept line as added", () => {
+    expect(changeExcerpt("甲\n保留\n乙\n", "保留\n")).toEqual({ kind: "removed", text: "甲", heading: undefined });
+  });
+
+  it("names only the properties that changed", () => {
+    const older = "---\na: 1\nb: 1\nc: 1\nd: 1\ne: 1\n---\nBody\n";
+    const newer = "---\na: 2\nb: 1\nc: 1\nd: 1\ne: 2\n---\nBody\n";
+    expect(changeExcerpt(older, newer)).toEqual({ kind: "properties", text: "a, e" });
+  });
+
+  it("shows an added image by its file name", () => {
+    expect(changeExcerpt("Results.\n", "Results.\n![](figures/plot.png)\n")).toMatchObject({ kind: "added", text: "plot.png" });
+    expect(changeExcerpt("Results.\n", "Results.\n![[chart.png]]\n")).toMatchObject({ kind: "added", text: "chart.png" });
+  });
+
+  it("shows the sentence added at the end of a long single-line paragraph", () => {
+    const paragraph = "This paragraph keeps going for a while about the plan. ".repeat(4).trim();
+    const excerpt = changeExcerpt(`${paragraph}\n`, `${paragraph} Then we moved it to Friday.\n`);
+    expect(excerpt.kind).toBe("added");
+    expect(excerpt.text).toContain("Then we moved it to Friday.");
+    expect(excerpt.text.length).toBeLessThanOrEqual(140);
+  });
+
+  it("does not take a heading inside a code block as the section", () => {
+    const older = "## 正文\n\n```sh\n## 调试注释\necho hi\n```\n";
+    const newer = `${older}新增一句。\n`;
+    expect(changeExcerpt(older, newer)).toEqual({ kind: "added", text: "新增一句。", heading: "正文" });
+  });
+
+  it("stays fast when the first and last items of a long property list change", () => {
+    const items = Array.from({ length: 4000 }, (_, index) => `  - tag${index}`);
+    const changed = [...items];
+    changed[0] = "  - first";
+    changed[3999] = "  - last";
+    const older = ["---", "tags:", ...items, "---", "Body", ""].join("\n");
+    const newer = ["---", "tags:", ...changed, "---", "Body", ""].join("\n");
+    changeExcerpt(older, newer);
+    const started = performance.now();
+    expect(changeExcerpt(older, newer)).toEqual({ kind: "properties", text: "tags" });
+    expect(performance.now() - started).toBeLessThan(20);
+  });
+
+  it("says unchanged when the text is identical", () => {
+    expect(changeExcerpt("a\nb\n", "a\nb\n").kind).toBe("unchanged");
+  });
+});
+
+describe("isGenericSubject on hand-written titles", () => {
+  it("keeps a hand-written title that starts with a backup word", () => {
+    expect(isGenericSubject("Sync meeting moved to Friday")).toBe(false);
+    expect(isGenericSubject("Backup plan for the trip")).toBe(false);
+    expect(isGenericSubject("Update notes for Kyoto")).toBe(false);
+    expect(isGenericSubject("Snapshot of the draft before rewrite")).toBe(false);
+  });
+
+  it("still knows the messages backup tools write", () => {
+    for (const subject of [
+      "sync",
+      "Sync: 2026-12-11 10:00",
+      "backup 2026-12-11",
+      "Snapshot 2026-12-11T10:00:00Z",
+      "vault backup: 2026-12-07 10:00:00",
+      "vault backup: 2026-12-07 10:00:00 from MacBook",
+      "Auto backup",
+      "auto-commit",
+      "Update notes",
+      "Vault update"
+    ]) expect(isGenericSubject(subject), subject).toBe(true);
+  });
+});

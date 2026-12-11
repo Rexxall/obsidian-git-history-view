@@ -1,10 +1,12 @@
 /**
  * One line that says what a version changed in this note: the first sentence it added, or the one it
- * removed, and the heading it sits under. Worked out from the two versions' text in a single pass that
- * trims the common start and end, so it stays cheap for long notes and needs no extra Git calls.
+ * removed, and the heading it sits under. Worked out from the two versions' text: the common start and
+ * end are trimmed first, and only the middle is compared line by line, so it stays cheap for long notes
+ * and needs no extra Git calls.
  */
+import { diffArrays } from "diff";
 
-export type ChangeExcerptKind = "added" | "removed" | "properties" | "created" | "blank";
+export type ChangeExcerptKind = "added" | "removed" | "properties" | "created" | "blank" | "unchanged";
 
 export interface ChangeExcerpt {
   kind: ChangeExcerptKind;
@@ -15,13 +17,28 @@ export interface ChangeExcerpt {
 }
 
 const MAX_EXCERPT = 140;
+// A middle with more edits than this is a rewrite; its first new line is a fair summary and a full
+// line diff would cost more than it tells.
+const MAX_EDITS = 200;
 
-/** Commit subjects that come from backup tools and say nothing about this note. */
+/** Commit subjects that come from backup tools; used to merge their commits into one row. */
 export const AUTO_BACKUP_SUBJECT = /^(?:auto(?:matic)?[ -]?(?:backup|commit)|backup|vault backup|obsidian git backup|snapshot|sync|vault update|update notes?)\b/i;
 
+/** Phrases only a backup tool writes, whatever follows them. */
+const TOOL_PHRASE = /^(?:auto(?:matic)?[ -]?(?:backup|commit)|vault backup|obsidian git backup|vault update)\b/i;
+/** Ordinary words a tool also uses; a person may start a title with them ("Sync meeting moved to Friday"). */
+const TOOL_WORD = /^(?:backup|snapshot|sync|update notes?)\b(.*)$/i;
+const TIMESTAMP = /\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2})?(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?)?/g;
+
+/** The subject says nothing about this note: empty, or what a backup tool writes. */
 export function isGenericSubject(subject: string): boolean {
   const trimmed = subject.trim();
-  return trimmed.length === 0 || AUTO_BACKUP_SUBJECT.test(trimmed);
+  if (trimmed.length === 0 || TOOL_PHRASE.test(trimmed)) return true;
+  const word = TOOL_WORD.exec(trimmed);
+  if (!word) return false;
+  const rest = word[1]!.trim();
+  // "sync: …" is a tool's message; "Sync meeting moved" is a person's title.
+  return rest.startsWith(":") || !/\p{L}/u.test(rest.replace(TIMESTAMP, ""));
 }
 
 function splitLines(content: string): string[] {
@@ -38,9 +55,21 @@ function frontmatterEnd(lines: string[]): number {
 }
 
 const HEADING = /^\s{0,3}(#{1,6})\s+(.+?)\s*#*\s*$/;
+const FENCE = /^\s{0,3}(`{3,}|~{3,})/;
 
-/** Strip the Markdown a reader does not see: list and quote markers, task boxes, heading marks, emphasis and link syntax. */
-export function readableLine(line: string): string {
+/** The file name an embed or image points at, e.g. `figures/plot.png` → `plot.png`. */
+function fileName(target: string): string {
+  const path = target.trim().replace(/^<|>$/g, "").split(/\s+["'(]/)[0]!.split(/[?#]/)[0]!;
+  const name = path.split("/").filter(Boolean).at(-1) ?? path;
+  try {
+    return decodeURIComponent(name);
+  } catch {
+    return name;
+  }
+}
+
+/** A line as a reader sees it, at full length. */
+function readableText(line: string): string {
   let text = line.trim();
   const heading = HEADING.exec(text);
   if (heading) text = heading[2]!;
@@ -48,33 +77,85 @@ export function readableLine(line: string): string {
     .replace(/^(?:>\s*)+/, "")
     .replace(/^(?:[-*+]|\d+[.)])\s+/, "")
     .replace(/^\[[ xX/-]\]\s+/, "")
-    .replace(/!?\[\[([^\]|]+)\|([^\]]+)\]\]/g, "$2")
-    .replace(/!?\[\[([^\]]+)\]\]/g, "$1")
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+    // An embedded file or image shows as its name when it has no alt text.
+    .replace(/!\[\[([^\]|]+)(?:\|[^\]]*)?\]\]/g, (_match, target: string) => fileName(target))
+    .replace(/!\[([^\]]*)\]\(([^)]*)\)/g, (_match, alt: string, target: string) => alt.trim() || fileName(target))
+    .replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, "$2")
+    .replace(/\[\[([^\]]+)\]\]/g, "$1")
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/(\*\*|__|==|~~)(.+?)\1/g, "$2")
     .replace(/`([^`]+)`/g, "$1")
     .replace(/\s+/g, " ")
     .trim();
   if (/^(?:[-*_=]{3,}|`{3,}.*|~{3,}.*|\|?[\s:|-]+\|?)$/.test(text)) return "";
+  return text;
+}
+
+function clip(text: string): string {
   return text.length > MAX_EXCERPT ? `${text.slice(0, MAX_EXCERPT - 1).trimEnd()}…` : text;
 }
 
-function nearestHeading(lines: string[], from: number, bodyStart: number): string | undefined {
-  for (let index = Math.min(from, lines.length - 1); index >= bodyStart; index -= 1) {
-    const match = HEADING.exec(lines[index]!);
-    // A level-one heading is usually the note's own title, which the sidebar already shows.
-    if (match) return match[1]!.length > 1 ? readableLine(lines[index]!) || undefined : undefined;
-  }
-  return undefined;
+/** Strip the Markdown a reader does not see: list and quote markers, task boxes, heading marks, emphasis and link syntax. */
+export function readableLine(line: string): string {
+  return clip(readableText(line));
 }
 
-/** The top-level property a frontmatter line belongs to (list items and folded values look upward). */
-function propertyKey(lines: string[], index: number): string | undefined {
-  for (let cursor = index; cursor >= 1; cursor -= 1) {
-    const key = /^([^\s:#-][^:]*):/.exec(lines[cursor]!)?.[1]?.trim();
-    if (key) return key;
+/**
+ * `text` cut to MAX_EXCERPT so that the part from `from` on stays visible: when the change sits past the
+ * cut, the excerpt starts at the sentence it falls in, after an ellipsis.
+ */
+function focusedText(text: string, from: number): string {
+  if (from < MAX_EXCERPT - 30) return clip(text);
+  let start = -1;
+  for (let index = from - 1; index >= Math.max(0, from - 100); index -= 1) {
+    const character = text[index]!;
+    if (/[。！？]/.test(character) || (/[.!?]/.test(character) && (index + 1 >= text.length || text[index + 1] === " "))) {
+      start = index + 1;
+      break;
+    }
   }
-  return undefined;
+  if (start < 0) {
+    start = Math.max(0, from - 40);
+    const space = text.indexOf(" ", start);
+    if (space >= 0 && space < from) start = space + 1;
+  }
+  return clip(`…${text.slice(start).trimStart()}`);
+}
+
+/** The nearest heading above line `from` that is not inside a code block; level-one headings count as none. */
+function nearestHeading(lines: string[], from: number, bodyStart: number): string | undefined {
+  let found: RegExpExecArray | null = null;
+  let fence: string | null = null;
+  const last = Math.min(from, lines.length - 1);
+  for (let index = bodyStart; index <= last; index += 1) {
+    const line = lines[index]!;
+    const marker = FENCE.exec(line)?.[1];
+    if (fence) {
+      if (marker && marker[0] === fence[0] && marker.length >= fence.length && line.trim() === marker) fence = null;
+      continue;
+    }
+    if (marker) {
+      fence = marker;
+      continue;
+    }
+    const match = HEADING.exec(line);
+    if (match) found = match;
+  }
+  // A level-one heading is usually the note's own title, which the sidebar already shows.
+  if (!found || found[1]!.length === 1) return undefined;
+  return clip(readableText(found[0])) || undefined;
+}
+
+/** For each frontmatter line, the top-level property it belongs to, in one pass (list items and folded values inherit). */
+function propertyKeys(lines: string[], end: number): Array<string | undefined> {
+  const keys: Array<string | undefined> = [];
+  let key: string | undefined;
+  for (let index = 1; index < end; index += 1) {
+    const match = /^([^\s:#-][^:]*):/.exec(lines[index]!)?.[1]?.trim();
+    if (match) key = match;
+    keys[index] = key;
+  }
+  return keys;
 }
 
 function firstReadable(lines: string[], start: number, end: number): { index: number; text: string } | null {
@@ -83,6 +164,80 @@ function firstReadable(lines: string[], start: number, end: number): { index: nu
     if (text) return { index, text };
   }
   return null;
+}
+
+interface LineChanges {
+  /** Indexes into `after` of lines that are new. */
+  added: number[];
+  /** Indexes into `before` of lines that are gone. */
+  removed: number[];
+  /** For a new line that replaced an old one, the old line's index. */
+  replaced: Map<number, number>;
+}
+
+/** The lines that differ between two ranges: common start and end trimmed, then a line diff of the middle. */
+function changedLines(
+  before: string[],
+  beforeFrom: number,
+  beforeTo: number,
+  after: string[],
+  afterFrom: number,
+  afterTo: number
+): LineChanges | null {
+  const range = trimmedMiddle(before, beforeFrom, beforeTo, after, afterFrom, afterTo);
+  if (!range) return null;
+  const changes: LineChanges = { added: [], removed: [], replaced: new Map() };
+  const parts = diffArrays(
+    before.slice(range.beforeStart, range.beforeEnd),
+    after.slice(range.afterStart, range.afterEnd),
+    { maxEditLength: MAX_EDITS }
+  );
+  if (!parts) {
+    for (let index = range.beforeStart; index < range.beforeEnd; index += 1) changes.removed.push(index);
+    for (let index = range.afterStart; index < range.afterEnd; index += 1) {
+      changes.added.push(index);
+      const old = range.beforeStart + index - range.afterStart;
+      if (old < range.beforeEnd) changes.replaced.set(index, old);
+    }
+    return changes;
+  }
+  let beforeIndex = range.beforeStart;
+  let afterIndex = range.afterStart;
+  let lastRemoved: number[] = [];
+  for (const part of parts) {
+    const count = part.value.length;
+    if (part.removed) {
+      lastRemoved = [];
+      for (let offset = 0; offset < count; offset += 1) {
+        changes.removed.push(beforeIndex + offset);
+        lastRemoved.push(beforeIndex + offset);
+      }
+      beforeIndex += count;
+    } else if (part.added) {
+      for (let offset = 0; offset < count; offset += 1) {
+        changes.added.push(afterIndex + offset);
+        const old = lastRemoved[offset];
+        if (old !== undefined) changes.replaced.set(afterIndex + offset, old);
+      }
+      afterIndex += count;
+      lastRemoved = [];
+    } else {
+      beforeIndex += count;
+      afterIndex += count;
+      lastRemoved = [];
+    }
+  }
+  return changes;
+}
+
+/** Length of the common start and the common end of two strings (not overlapping). */
+function commonEnds(a: string, b: string): { prefix: number; suffix: number } {
+  const limit = Math.min(a.length, b.length);
+  let prefix = 0;
+  while (prefix < limit && a[prefix] === b[prefix]) prefix += 1;
+  let suffix = 0;
+  while (suffix < limit - prefix && a[a.length - 1 - suffix] === b[b.length - 1 - suffix]) suffix += 1;
+  return { prefix, suffix };
 }
 
 /**
@@ -98,33 +253,43 @@ export function changeExcerpt(older: string | undefined, newer: string): ChangeE
       ? { kind: "created", text: first.text, heading: nearestHeading(after, first.index - 1, afterBody) }
       : { kind: "blank", text: "" };
   }
+  if (older === newer) return { kind: "unchanged", text: "" };
   const before = splitLines(older);
   const beforeBody = frontmatterEnd(before);
 
   // The body and the properties are compared on their own, so a property edit does not pull
   // unchanged body lines into the changed range.
-  const body = trimmedMiddle(before, beforeBody, before.length, after, afterBody, after.length);
+  const body = changedLines(before, beforeBody, before.length, after, afterBody, after.length);
   if (body) {
-    const added = firstReadable(after, body.afterStart, body.afterEnd);
-    if (added) {
-      return { kind: "added", text: added.text, heading: nearestHeading(after, added.index - 1, afterBody) };
+    for (const index of body.added) {
+      const text = readableText(after[index]!);
+      if (!text) continue;
+      const old = body.replaced.get(index);
+      const oldText = old === undefined ? "" : readableText(before[old]!);
+      const { prefix, suffix } = commonEnds(oldText, text);
+      // A line that only lost words added nothing; it is reported below as a removal.
+      if (oldText && prefix + suffix >= text.length) continue;
+      return { kind: "added", text: focusedText(text, oldText ? prefix : 0), heading: nearestHeading(after, index - 1, afterBody) };
     }
-    const removed = firstReadable(before, body.beforeStart, body.beforeEnd);
-    if (removed) {
-      return { kind: "removed", text: removed.text, heading: nearestHeading(before, removed.index - 1, beforeBody) };
+    for (const index of body.removed) {
+      const text = readableText(before[index]!);
+      if (!text) continue;
+      const replacement = [...body.replaced].find(([, old]) => old === index)?.[0];
+      const prefix = replacement === undefined ? 0 : commonEnds(text, readableText(after[replacement]!)).prefix;
+      return { kind: "removed", text: focusedText(text, prefix), heading: nearestHeading(before, index - 1, beforeBody) };
     }
   }
-  const properties = trimmedMiddle(before, 0, beforeBody, after, 0, afterBody);
+  const properties = changedLines(before, 0, beforeBody, after, 0, afterBody);
   if (properties) {
     const keys: string[] = [];
-    const ranges = [
-      [after, properties.afterStart, properties.afterEnd],
-      [before, properties.beforeStart, properties.beforeEnd]
+    const sides = [
+      [after, propertyKeys(after, afterBody), properties.added],
+      [before, propertyKeys(before, beforeBody), properties.removed]
     ] as const;
-    for (const [lines, start, end] of ranges) {
-      for (let index = Math.max(1, start); index < end; index += 1) {
-        if (/^(?:---|\.\.\.)\s*$/.test(lines[index]!)) continue;
-        const key = propertyKey(lines, index);
+    for (const [lines, lineKeys, indexes] of sides) {
+      for (const index of indexes) {
+        if (index < 1 || /^(?:---|\.\.\.)\s*$/.test(lines[index]!)) continue;
+        const key = lineKeys[index];
         if (key && !keys.includes(key)) keys.push(key);
       }
     }
