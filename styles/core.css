@@ -1058,16 +1058,11 @@ button.git-note-history-milestone-badge:hover {
   font-size: var(--font-ui-small);
 }
 
+/* The sentence may take a second line before it is cut, as the row's title and under a hand-written one. */
 .gnh-view .git-note-history-change-text {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* As the row's title the sentence may take a second line before it is cut. */
-.gnh-view .git-note-history-change-line.is-title .git-note-history-change-text {
   display: -webkit-box;
+  overflow: hidden;
+  min-width: 0;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   line-clamp: 2;
@@ -1238,6 +1233,11 @@ button.git-note-history-milestone-badge:hover {
 
 .git-note-history-effective-member > span:first-child {
   color: var(--gnh-ink);
+}
+
+.git-note-history-effective-member > .git-note-history-member-change.is-removed {
+  color: var(--gnh-del-text);
+  text-decoration: line-through;
 }
 
 .git-note-history-timeline-footer {

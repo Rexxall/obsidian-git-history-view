@@ -43,9 +43,14 @@ describe("timeline style contract", () => {
     expect(actions).toContain("position: absolute");
     expect(actions).toContain("var(--gnh-row-base)");
 
-    const title = rule(".gnh-view .git-note-history-change-line.is-title .git-note-history-change-text");
-    expect(title).toContain("-webkit-line-clamp: 2");
-    expect(title).toContain("white-space: normal");
+    // Under a hand-written title as well as in its place, the sentence may take a second line.
+    const sentence = rule(".gnh-view .git-note-history-change-text");
+    expect(sentence).toContain("-webkit-line-clamp: 2");
+    expect(sentence).toContain("white-space: normal");
+    expect(sentence).not.toContain("nowrap");
+
+    const removedMember = rule(".git-note-history-effective-member > .git-note-history-member-change.is-removed");
+    expect(removedMember).toContain("line-through");
 
     const heading = rule(".gnh-view .git-note-history-change-heading");
     expect(heading).toContain("flex: 1 1 0");
