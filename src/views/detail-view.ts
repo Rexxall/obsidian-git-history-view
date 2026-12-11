@@ -12,7 +12,7 @@ import {
   normalizePath,
   setIcon
 } from "obsidian";
-import type { FuzzyMatch } from "obsidian";
+import type { FuzzyMatch, TAbstractFile } from "obsidian";
 import type GitNoteHistoryPlugin from "../main";
 import type {
   DetailMode,
@@ -192,6 +192,7 @@ export class GitHistoryDetailView extends ItemView {
   private currentChangeIndex = 0;
   private narrowLayout = false;
   private resizeObserver: ResizeObserver | null = null;
+  private modifyTimer: number | null = null;
   private historyCommits: GitCommitVersion[] = [];
   private historyContext: GitRepositoryContext | null = null;
   private historyLoadedFor = "";
@@ -243,6 +244,7 @@ export class GitHistoryDetailView extends ItemView {
       if (element.scrollTop > 80 && room > 320) element.addClass("is-scrolled");
       else if (element.scrollTop < 8) element.removeClass("is-scrolled");
     });
+    this.registerEvent(this.app.vault.on("modify", (file) => this.onNoteModified(file)));
     this.registerEvent(this.app.vault.on("rename", (file, oldPath) => {
       const request = this.request;
       if (!request) return;
@@ -281,12 +283,37 @@ export class GitHistoryDetailView extends ItemView {
   }
 
   async onClose(): Promise<void> {
+    if (this.modifyTimer !== null) window.clearTimeout(this.modifyTimer);
+    this.modifyTimer = null;
     this.generation += 1;
     this.contentGeneration = -1;
     this.loading = false;
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;
     this.restoreFocusLayout();
+  }
+
+  /** A compare with the working copy follows saves to the note, a moment after the last one. */
+  private onNoteModified(file: TAbstractFile): void {
+    const request = this.request;
+    if (!request || request.readOnly || file !== this.file) return;
+    if (request.base.kind !== "working" && request.target.kind !== "working") return;
+    if (this.modifyTimer !== null) window.clearTimeout(this.modifyTimer);
+    this.modifyTimer = window.setTimeout(() => {
+      this.modifyTimer = null;
+      void this.reloadIfNoteChanged();
+    }, 400);
+  }
+
+  /** Reloads only when the saved text differs from what the compare shows. */
+  private async reloadIfNoteChanged(): Promise<void> {
+    const request = this.request;
+    const file = this.file;
+    if (!request || !file || this.loading) return;
+    const content = await this.app.vault.read(file);
+    if (this.request !== request || this.file !== file) return;
+    const shown = request.target.kind === "working" ? this.targetContent : this.baseContent;
+    if (content !== shown) await this.loadComparison();
   }
 
   private async loadComparison(): Promise<void> {

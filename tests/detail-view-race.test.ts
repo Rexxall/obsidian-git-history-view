@@ -352,3 +352,21 @@ describe("restoring a version that matches the note", () => {
     expect(modalMocks.restoreOptions).toHaveLength(0);
   });
 });
+
+describe("the compare follows edits saved to the note", () => {
+  it("reloads when the note was saved with other text, so Same as now does not stay locked", async () => {
+    const { view } = detailFixture(async () => "edited text\n");
+    const loadComparison = vi.fn(async () => {});
+    Object.assign(view, { baseContent: "same text\n", targetContent: "same text\n", loadComparison });
+    await (view as unknown as { reloadIfNoteChanged: () => Promise<void> }).reloadIfNoteChanged();
+    expect(loadComparison).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not reload when the saved text is what the compare shows", async () => {
+    const { view } = detailFixture(async () => "same text\n");
+    const loadComparison = vi.fn(async () => {});
+    Object.assign(view, { baseContent: "same text\n", targetContent: "same text\n", loadComparison });
+    await (view as unknown as { reloadIfNoteChanged: () => Promise<void> }).reloadIfNoteChanged();
+    expect(loadComparison).not.toHaveBeenCalled();
+  });
+});
