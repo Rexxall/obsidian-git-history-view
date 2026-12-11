@@ -70,3 +70,9 @@ describe("timeline style contract", () => {
     expect(styles).toContain(core.trimEnd());
   });
 });
+
+describe("formatting-only changes", () => {
+  it("are muted like other changes that add no words", () => {
+    expect(core).toMatch(/\.git-note-history-change-line\.is-title:is\([^)]*\.is-formatted/);
+  });
+});

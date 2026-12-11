@@ -1604,7 +1604,7 @@ button.git-note-history-milestone-badge:hover {
   text-decoration: line-through;
 }
 
-.gnh-view .git-note-history-change-line.is-title:is(.is-properties, .is-blank, .is-created) {
+.gnh-view .git-note-history-change-line.is-title:is(.is-properties, .is-blank, .is-created, .is-formatted) {
   color: var(--gnh-muted);
 }
 

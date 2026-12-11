@@ -44,7 +44,13 @@ class FakeElement {
   }
   createDiv(options?: { cls?: string; text?: string; attr?: Record<string, string> }): FakeElement { return this.createEl("div", options); }
   createSpan(options?: { cls?: string; text?: string; attr?: Record<string, string> }): FakeElement { return this.createEl("span", options); }
-  addEventListener(): void {}
+  listeners = new Map<string, Array<(event: unknown) => void>>();
+  addEventListener(type: string, listener: (event: unknown) => void): void {
+    this.listeners.set(type, [...(this.listeners.get(type) ?? []), listener]);
+  }
+  click(): void {
+    for (const listener of this.listeners.get("click") ?? []) listener({ stopPropagation: () => {}, metaKey: false, ctrlKey: false });
+  }
   setAttribute(key: string, value: string): void { this.attributes.set(key, value); }
   removeAttribute(key: string): void { this.attributes.delete(key); }
   getAttribute(key: string): string | null { return this.attributes.get(key) ?? null; }
@@ -116,6 +122,9 @@ function makeView(commits: GitCommitVersion[], contents: Record<string, string>,
     commitContents: new Map(Object.entries(contents)),
     changeExcerpts: new Map(),
     baseContents: new Map(),
+    unreadableVersions: new Set<string>(),
+    readingSelectedVersion: "",
+    render: vi.fn(),
     currentContent: "",
     expandedGroups: new Set<string>(),
     contentSearchMatches: new Map(),
@@ -186,6 +195,7 @@ describe("timeline rows in the history view", () => {
     const text = container.textContent;
     expect(text).toContain("Renamed note");
     expect(text).not.toContain("Blank lines or formatting only");
+    expect(text).not.toContain("Writer");
   });
 
   it("shows each member of an expanded group with what it changed", () => {
@@ -247,13 +257,136 @@ describe("timeline rows in the history view", () => {
       restoreButton: restore,
       readingSelectedVersion: "",
       selectedTimelineCommit: () => old,
+      render: () => (view as unknown as { syncActionBar: () => void }).syncActionBar(),
       plugin: { ...(view as unknown as { plugin: object }).plugin, gitClient: { getFileContent } }
     });
     (view as unknown as { syncActionBar: () => void }).syncActionBar();
     expect(getFileContent).toHaveBeenCalledTimes(1);
+    // While the text is being read the button cannot be pressed.
+    expect(restore.disabled).toBe(true);
     resolve("same text\n");
     await new Promise((done) => setTimeout(done, 0));
     expect(restore.disabled).toBe(true);
     expect(restore.text).toBe("Same as now");
+  });
+
+});
+
+const blob = (n: number): string => n.toString(16).padStart(40, "0");
+const ZERO = "0".repeat(40);
+
+describe("timeline rows, second review", () => {
+  it("opens a parent the log does not list with its own time and subject", async () => {
+    const child = commit("cccccccc", "Add an agent skill", { parentHashes: ["dddddddd"], blobBefore: blob(9), blobAfter: blob(2), authoredAt: "2026-12-10T21:01:00+09:00" });
+    const { view, openDetail } = makeView([child], { cccccccc: "x\n" }, true);
+    const parent = commit("dddddddd", "Merge branch", { authoredAt: "2026-12-10T18:55:00+09:00" });
+    const getCommitVersion = vi.fn(async () => parent);
+    Object.assign(view, { plugin: { ...(view as unknown as { plugin: object }).plugin, gitClient: { getCommitVersion } } });
+    await view.openEffectiveGroupComparison(group([child], "vault backup"));
+    expect(getCommitVersion).toHaveBeenCalledWith("/repo", "dddddddd", "Note.md");
+    expect(openDetail).toHaveBeenCalledWith(expect.objectContaining({ base: { kind: "commit", commit: parent } }));
+  });
+
+  it("opens the change a member shows when it is clicked", async () => {
+    const newer = commit("cccccccc", "vault backup: 3", { blobBefore: blob(2), blobAfter: blob(3) });
+    const middle = commit("bbbbbbbb", "vault backup: 2", { blobBefore: blob(1), blobAfter: blob(2) });
+    const base = commit("aaaaaaaa", "Create", { changeType: "A", blobBefore: ZERO, blobAfter: blob(1) });
+    const { view, openDetail } = makeView([newer, middle, base], { cccccccc: "a\nb\nc\n", bbbbbbbb: "a\nb\n", aaaaaaaa: "a\n" });
+    const merged = group([newer, middle], "2 consecutive edits merged");
+    view.expandedGroups.add(merged.id);
+    const container = new FakeElement("div");
+    view.renderEffectiveGroupRow(container, merged, 0, [merged], {});
+    container.find("git-note-history-effective-member")[0]!.click();
+    await new Promise((done) => setTimeout(done, 0));
+    expect(openDetail).toHaveBeenCalledWith(expect.objectContaining({
+      base: { kind: "commit", commit: middle },
+      target: { kind: "commit", commit: newer }
+    }));
+  });
+
+  it("shows what a hand-written member changed, not only its title", () => {
+    const newer = commit("cccccccc", "Fix wording", { blobBefore: blob(2), blobAfter: blob(3), authoredAt: "2026-07-21T10:05:00+09:00" });
+    const middle = commit("bbbbbbbb", "Tidy", { blobBefore: blob(1), blobAfter: blob(2) });
+    const base = commit("aaaaaaaa", "Create", { changeType: "A", blobBefore: ZERO, blobAfter: blob(1) });
+    const { view } = makeView([newer, middle, base], { cccccccc: "a\nb\nThe new sentence.\n", bbbbbbbb: "a\nb\n", aaaaaaaa: "a\n" });
+    const merged = group([newer, middle], "2 consecutive edits merged");
+    view.expandedGroups.add(merged.id);
+    const container = new FakeElement("div");
+    view.renderEffectiveGroupRow(container, merged, 0, [merged], {});
+    const member = container.find("git-note-history-effective-member")[0]!;
+    expect(member.textContent).toContain("Fix wording");
+    expect(member.textContent).toContain("The new sentence.");
+  });
+
+  it("leaves out the author of a backup tool's rename in the raw list", () => {
+    const renamed = commit("bbbbbbbb", "vault backup: 2", { changeType: "R", historicalPath: "B.md", previousPath: "A.md", blobBefore: blob(1), blobAfter: blob(1) });
+    const before = commit("aaaaaaaa", "Create", { historicalPath: "A.md", changeType: "A", blobBefore: ZERO, blobAfter: blob(1) });
+    const { view } = makeView([renamed, before], { bbbbbbbb: "same\n", aaaaaaaa: "same\n" });
+    const container = new FakeElement("div");
+    view.renderCommitRow(container, renamed, 0, {});
+    expect(container.textContent).toContain("Renamed note");
+    expect(container.textContent).not.toContain("Writer");
+  });
+
+  it("names a merged row's size and search match, and a member's match, for screen readers", () => {
+    const newer = commit("cccccccc", "vault backup: 3", { blobBefore: blob(2), blobAfter: blob(3) });
+    const middle = commit("bbbbbbbb", "vault backup: 2", { blobBefore: blob(1), blobAfter: blob(2) });
+    const base = commit("aaaaaaaa", "Create", { changeType: "A", blobBefore: ZERO, blobAfter: blob(1) });
+    const { view } = makeView([newer, middle, base], { cccccccc: "a\nb\nc\n", bbbbbbbb: "a\nb\n", aaaaaaaa: "a\n" });
+    Object.assign(view, { contentSearchMatches: new Map([["bbbbbbbb", { scope: "body", snippet: "b" }]]) });
+    const merged = group([newer, middle], "2 consecutive edits merged");
+    view.expandedGroups.add(merged.id);
+    const container = new FakeElement("div");
+    view.renderEffectiveGroupRow(container, merged, 0, [merged], {});
+    const label = trigger(container).getAttribute("aria-label")!;
+    expect(label).toContain("2 edits");
+    expect(label).toContain("Text match");
+    expect(container.find("git-note-history-effective-member")[1]!.getAttribute("aria-label")).toContain("Text match");
+  });
+
+  it("reads no extra versions on a cold open of a straight history", async () => {
+    const commits = Array.from({ length: 30 }, (_, index) => commit(`c${String(index).padStart(7, "0")}`, "vault backup", {
+      // Other files were committed in between, so no parent is in the note's own log.
+      parentHashes: [`f${String(index).padStart(7, "0")}`],
+      blobBefore: index === 29 ? ZERO : blob(30 - index - 1),
+      blobAfter: blob(30 - index),
+      changeType: index === 29 ? "A" : "M"
+    }));
+    const { view } = makeView(commits, {});
+    const getFileContent = vi.fn(async (_root: string, hash: string) => `text of ${hash}\n`);
+    Object.assign(view, {
+      refreshGeneration: 1, timeMachinePosition: -1, effectiveGroups: [], showRawCommits: false, showNamedMilestonesOnly: false,
+      plugin: { ...(view as unknown as { plugin: object }).plugin, gitClient: { getFileContent } }
+    });
+    await (view as unknown as { refineEffectiveGroups: (generation: number) => Promise<void> }).refineEffectiveGroups(1);
+    expect(getFileContent).toHaveBeenCalledTimes(30);
+  });
+
+  it("reads the version the 160th row is measured from when it lies past the 160 read for grouping", async () => {
+    const commits = Array.from({ length: 170 }, (_, index) => commit(`c${String(index).padStart(7, "0")}`, "vault backup", {
+      blobBefore: blob(1000 - index - 1),
+      blobAfter: blob(1000 - index)
+    }));
+    const { view } = makeView(commits, {}, true);
+    const getFileContent = vi.fn(async (_root: string, hash: string) => `text of ${hash}\n`);
+    Object.assign(view, {
+      refreshGeneration: 1, timeMachinePosition: -1, effectiveGroups: [], showRawCommits: false, showNamedMilestonesOnly: false,
+      plugin: { ...(view as unknown as { plugin: object }).plugin, gitClient: { getFileContent } }
+    });
+    await (view as unknown as { refineEffectiveGroups: (generation: number) => Promise<void> }).refineEffectiveGroups(1);
+    expect(getFileContent).toHaveBeenCalledWith("/repo", "c0000160", "Note.md");
+    expect(getFileContent).toHaveBeenCalledTimes(161);
+  });
+
+  it("asks the parent for a rename's old path at the end of the read window", async () => {
+    const renamed = commit("bbbbbbbb", "vault backup", { changeType: "R", historicalPath: "B.md", previousPath: "A.md", parentHashes: ["aaaaaaaa"], blobBefore: blob(1), blobAfter: blob(2) });
+    const { view } = makeView([renamed], {}, true);
+    const getFileContent = vi.fn(async () => "x\n");
+    Object.assign(view, {
+      refreshGeneration: 1, timeMachinePosition: -1, effectiveGroups: [], showRawCommits: false, showNamedMilestonesOnly: false,
+      plugin: { ...(view as unknown as { plugin: object }).plugin, gitClient: { getFileContent } }
+    });
+    await (view as unknown as { refineEffectiveGroups: (generation: number) => Promise<void> }).refineEffectiveGroups(1);
+    expect(getFileContent).toHaveBeenCalledWith("/repo", "aaaaaaaa", "A.md");
   });
 });

@@ -216,6 +216,7 @@ export class GitNoteHistoryView extends ItemView {
   /** Text at versions outside the log (a parent on another branch, or just past the read limit), by hash and path. */
   private baseContents = new Map<string, string>();
   private readingSelectedVersion = "";
+  private unreadableVersions = new Set<string>();
   private restoreButton: HTMLButtonElement | null = null;
   private refiningGroups = false;
   private expandingMilestoneHistory = false;
@@ -297,6 +298,7 @@ export class GitNoteHistoryView extends ItemView {
     this.commitContents.clear();
     this.changeExcerpts.clear();
     this.baseContents.clear();
+    this.unreadableVersions.clear();
     this.effectiveGroups = [];
     this.pathTransitions = [];
     this.pathHistoryExpanded = false;
@@ -594,7 +596,8 @@ export class GitNoteHistoryView extends ItemView {
     const commit = this.selectedTimelineCommit();
     if (commit && !this.commitContents.has(commit.hash)) this.readSelectedVersion(commit);
     const same = !!commit && this.isSameAsCurrent(commit);
-    restore.disabled = same;
+    // Until an unread version's text is in, the button cannot say whether restoring would change anything.
+    restore.disabled = same || (!!commit && this.readingSelectedVersion === commit.hash);
     restore.toggleClass("mod-cta", !same);
     restore.setText(same ? tr("和现在一样", "Same as now") : tr("恢复这一版", "Restore this version"));
     if (same) restore.setAttribute("aria-label", tr("这一版和笔记现在的内容一样，恢复不会改变任何东西", "This version matches the note as it is now; restoring it would change nothing"));
@@ -607,17 +610,20 @@ export class GitNoteHistoryView extends ItemView {
    */
   private readSelectedVersion(commit: GitCommitVersion): void {
     const history = this.history;
-    if (!history || this.readingSelectedVersion === commit.hash) return;
+    if (!history || this.readingSelectedVersion === commit.hash || this.unreadableVersions.has(commit.hash)) return;
     this.readingSelectedVersion = commit.hash;
     void this.plugin.gitClient.getFileContent(history.context.repositoryRoot, commit.hash, commit.historicalPath)
       .then((content) => {
         if (this.history !== history) return;
         this.commitContents.set(commit.hash, content);
-        this.syncActionBar();
       })
-      .catch(() => undefined)
+      .catch(() => {
+        this.unreadableVersions.add(commit.hash);
+      })
       .finally(() => {
         if (this.readingSelectedVersion === commit.hash) this.readingSelectedVersion = "";
+        // Redraw so the row's own "Same as now" mark and the action bar both follow.
+        if (this.history === history) this.render();
       });
   }
 
@@ -647,26 +653,19 @@ export class GitNoteHistoryView extends ItemView {
     return excerpt;
   }
 
-  /** The version a group's changes are measured from, the same one its excerpt uses; null for the first version. */
-  private versionBefore(oldest: GitCommitVersion): GitCommitVersion | null {
+  /**
+   * The version a change is measured from, the same one its excerpt uses; null for the first version.
+   * A parent the note's log does not list is looked up in Git, so it shows its own time and subject.
+   */
+  private async versionBefore(oldest: GitCommitVersion): Promise<GitCommitVersion | null> {
     const history = this.history;
     if (!history) return null;
     const base = excerptBase(history.commits, oldest, history.hasMoreHistory);
     if (!base || base.kind === "root") return null;
     if (base.commit) return base.commit;
-    // A parent the note's log does not list (it is on another branch): its text is read by hash.
-    const { parentHashes: _parents, ...rest } = oldest;
-    return {
-      ...rest,
-      hash: base.hash,
-      shortHash: base.hash.slice(0, 7),
-      subject: tr("上一版（父提交）", "Previous version (parent commit)"),
-      historicalPath: base.path,
-      changeType: "M",
-      addedLines: 0,
-      deletedLines: 0,
-      trailers: {}
-    };
+    return this.plugin.gitClient
+      .getCommitVersion(history.context.repositoryRoot, base.hash, base.path)
+      .catch(() => null);
   }
 
   /** Title, excerpt and accessible name for a row, so default, raw and group-member rows read the same. */
@@ -758,15 +757,20 @@ export class GitNoteHistoryView extends ItemView {
   private async refineEffectiveGroups(generation: number): Promise<void> {
     if (!this.history) return;
     const history = this.history;
-    const pending = history.commits.slice(0, 160).filter((commit) => !this.commitContents.has(commit.hash));
-    // Versions a row is measured from that the log does not list: a parent on another branch, or the
-    // one just past the read limit.
+    const read = history.commits.slice(0, 160);
+    const pending = read.filter((commit) => !this.commitContents.has(commit.hash));
+    // The versions those rows are measured from. Most are in the log already (Git's blobs say which);
+    // the rest are a parent on another branch or the version just past the read limit.
     const bases = new Map<string, { hash: string; path: string }>();
-    for (const commit of history.commits.slice(0, 160)) {
+    for (const commit of read) {
       const base = excerptBase(history.commits, commit, history.hasMoreHistory);
-      if (base?.kind !== "version" || base.commit) continue;
+      if (base?.kind !== "version") continue;
+      if (base.commit) {
+        if (!this.commitContents.has(base.commit.hash) && !pending.includes(base.commit)) pending.push(base.commit);
+        continue;
+      }
       const key = versionContentKey(base.hash, base.path);
-      if (!this.baseContents.has(key)) bases.set(key, base);
+      if (!this.baseContents.has(key) && !this.unreadableVersions.has(key)) bases.set(key, base);
     }
     if (pending.length === 0 && bases.size === 0) return;
     this.refiningGroups = true;
@@ -800,6 +804,7 @@ export class GitNoteHistoryView extends ItemView {
         batch.forEach(([key], offset) => {
           const content = contents[offset];
           if (content !== null && content !== undefined) this.baseContents.set(key, content);
+          else this.unreadableVersions.add(key);
         });
       }
       if (generation !== this.refreshGeneration || this.history !== history) return;
@@ -1403,7 +1408,16 @@ export class GitNoteHistoryView extends ItemView {
       group.isMilestone || representative.changeType === "R" || representative.changeType === "C"
     );
     const { excerpt } = text;
-    const label = text.label(formatCommitTime(representative.authoredAt, true));
+    // What the row shows besides its title, so a screen reader hears it too.
+    const states: string[] = [];
+    if (this.isSameAsCurrent(representative)) states.push(tr("和现在一样", "Same as now"));
+    if (group.commits.length > 1) {
+      states.push(text.changeIsTitle ? tr(`${group.commits.length} 次编辑`, `${group.commits.length} edits`) : tr(`${group.commits.length} 个 commit`, `${group.commits.length} commits`));
+    }
+    if (group.duplicateCount > 0) states.push(tr(`${group.duplicateCount} 个重复`, `${group.duplicateCount} duplicates`));
+    if (group.commits.length > 1 && group.commits.some((commit) => commit.deletedLines > 0)) states.push(tr("其中有删减", "includes deletions"));
+    if (group.commits.some((commit) => this.contentSearchMatches.has(commit.hash))) states.push(tr("正文命中", "Text match"));
+    const label = text.label(formatCommitTime(representative.authoredAt, true), states);
     const trigger = row.createEl("button", {
       cls: "git-note-history-row-trigger",
       attr: { type: "button", "aria-label": label }
@@ -1495,47 +1509,59 @@ export class GitNoteHistoryView extends ItemView {
       const members = container.createDiv({ cls: "git-note-history-effective-members" });
       group.commits.forEach((commit, memberIndex) => {
         const memberText = this.rowText(rawCommitSummary(commit), [commit], commit.changeType === "R" || commit.changeType === "C");
-        const member = members.createEl("button", {
-          cls: "git-note-history-effective-member",
-          attr: { "aria-label": memberText.label(`${formatCommitTime(commit.authoredAt, true)} · ${commit.shortHash}`) }
-        });
-        const change = memberText.excerpt;
-        if (memberText.changeIsTitle && change) {
-          const mark = change.kind === "added" ? "+ " : change.kind === "removed" ? "− " : "";
-          member.createSpan({ cls: `git-note-history-member-change is-${change.kind}`, text: `${mark}${excerptLabel(change)}` });
-        } else {
-          member.createSpan({ text: rawCommitSummary(commit) });
-        }
-        member.createSpan({ text: `${formatRowTime(commit.authoredAt)} · ${commit.shortHash}` });
+        const badges: string[] = [];
         if (memberIndex > 0 && this.commitContents.get(commit.hash) === this.commitContents.get(group.commits[memberIndex - 1]!.hash)) {
-          member.createSpan({ cls: "git-note-history-duplicate-badge", text: tr("内容重复", "Duplicate content") });
+          badges.push(tr("内容重复", "Duplicate content"));
         }
         if (this.contentSearchMatches.has(commit.hash)) {
-          const scope = this.contentSearchMatches.get(commit.hash)?.scope;
-          member.createSpan({
-            cls: "git-note-history-content-match-badge",
-            text: scope === "properties" ? tr("属性命中", "Property match") : tr("正文命中", "Text match")
-          });
+          badges.push(this.contentSearchMatches.get(commit.hash)?.scope === "properties" ? tr("属性命中", "Property match") : tr("正文命中", "Text match"));
         }
-        member.addEventListener("click", () => void this.openAgainstWorking(commit));
+        const member = members.createEl("button", {
+          cls: "git-note-history-effective-member",
+          attr: { "aria-label": memberText.label(`${formatCommitTime(commit.authoredAt, true)} · ${commit.shortHash}`, badges) }
+        });
+        const change = memberText.excerpt;
+        if (!memberText.changeIsTitle) member.createSpan({ text: rawCommitSummary(commit) });
+        if (change) {
+          const mark = change.kind === "added" ? "+ " : change.kind === "removed" ? "− " : "";
+          member.createSpan({ cls: `git-note-history-member-change is-${change.kind}`, text: `${mark}${excerptLabel(change)}` });
+        }
+        member.createSpan({ text: `${formatRowTime(commit.authoredAt)} · ${commit.shortHash}` });
+        if (badges[0] === tr("内容重复", "Duplicate content")) {
+          member.createSpan({ cls: "git-note-history-duplicate-badge", text: badges[0] });
+        }
+        if (this.contentSearchMatches.has(commit.hash)) {
+          member.createSpan({ cls: "git-note-history-content-match-badge", text: badges.at(-1)! });
+        }
+        // The member says what it changed, so it opens that change.
+        member.addEventListener("click", () => void this.openVersionChange(commit, commit));
       });
     }
   }
 
   private async openEffectiveGroupComparison(group: EffectiveVersionGroup): Promise<void> {
+    await this.openVersionChange(group.representative, group.oldest);
+  }
+
+  /**
+   * Opens what the versions from `oldest` up to `newest` changed, measured from the version just before
+   * `oldest` in the full history, as the row's excerpt is: the visible rows may be filtered by a search,
+   * and the next visible one is then not the base. The first version opens against the working copy.
+   */
+  private async openVersionChange(newest: GitCommitVersion, oldest: GitCommitVersion): Promise<void> {
     if (!this.targetFile || !this.history) return;
-    // Measured from the version just before the group in the full history, as its excerpt is: the
-    // visible groups may be filtered by a search, and the next visible one is then not its base.
-    const older = this.versionBefore(group.oldest);
+    const history = this.history;
+    const older = await this.versionBefore(oldest);
+    if (!this.targetFile || this.history !== history) return;
     if (!older) {
-      await this.openAgainstWorking(group.representative);
+      await this.openAgainstWorking(newest);
       return;
     }
     await this.plugin.openDetail({
       filePath: this.targetFile.path,
       repositoryRoot: this.history.context.repositoryRoot,
       base: { kind: "commit", commit: older },
-      target: { kind: "commit", commit: group.representative },
+      target: { kind: "commit", commit: newest },
       initialMode: this.plugin.getFileReviewState(this.history.context).detailMode ?? this.plugin.settings.defaultDetailMode
     });
   }
