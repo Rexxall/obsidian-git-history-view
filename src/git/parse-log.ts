@@ -45,6 +45,8 @@ function parseNameStatusLine(line: string): NameStatusEntry | null {
   let status = parts[0]?.trim();
   if (!status) return null;
   let blobs: { blobBefore: string; blobAfter: string } | null = null;
+  // A combined diff of a merge (`::mode mode mode blob blob blob MM`) names no single parent; skip it.
+  if (status.startsWith("::")) return null;
   if (status.startsWith(":")) {
     const fields = status.slice(1).split(/\s+/);
     if (fields.length < 5) return null;
@@ -55,7 +57,36 @@ function parseNameStatusLine(line: string): NameStatusEntry | null {
   return entry && blobs ? { ...entry, ...blobs } : entry;
 }
 
-function parseEntry(status: string, parts: string[]): NameStatusEntry | null {
+const C_ESCAPES: Record<string, number> = { a: 7, b: 8, t: 9, n: 10, v: 11, f: 12, r: 13, "\"": 34, "\\": 92 };
+
+/**
+ * A path as Git printed it. Even with core.quotePath=false, a path holding a double quote, a backslash or
+ * a control character is written in C quotes (`"Note \"1\".md"`), with octal escapes for other bytes.
+ */
+export function unquoteGitPath(path: string): string {
+  if (path.length < 2 || !path.startsWith("\"") || !path.endsWith("\"")) return path;
+  const bytes: number[] = [];
+  const body = path.slice(1, -1);
+  for (let index = 0; index < body.length; index += 1) {
+    const character = body[index]!;
+    if (character !== "\\") {
+      bytes.push(...new TextEncoder().encode(character));
+      continue;
+    }
+    const next = body[index + 1] ?? "";
+    if (/[0-7]/.test(next)) {
+      bytes.push(parseInt(body.slice(index + 1, index + 4), 8));
+      index += 3;
+    } else {
+      bytes.push(C_ESCAPES[next] ?? next.charCodeAt(0));
+      index += 1;
+    }
+  }
+  return new TextDecoder().decode(new Uint8Array(bytes));
+}
+
+function parseEntry(status: string, rawParts: string[]): NameStatusEntry | null {
+  const parts = rawParts.map(unquoteGitPath);
   if ((status.startsWith("R") || status.startsWith("C")) && parts.length >= 3) {
     const oldPath = parts[1];
     const path = parts[2];

@@ -140,22 +140,32 @@ function isSpecial(commit: GitCommitVersion, state: FileReviewState): boolean {
     || milestonesForCommit(state, commit.hash).length > 0;
 }
 
+/**
+ * Only a straight line of edits is one group; otherwise the group's net change would mix two branches.
+ * A merge never joins. When the newer commit's parent is in the note's log it must be the older one;
+ * when the parent only touched other files, the newer commit must start from the older one's text.
+ */
+function followsDirectly(newer: GitCommitVersion, older: GitCommitVersion, listed: ReadonlySet<string>): boolean {
+  const parents = newer.parentHashes;
+  if (parents && parents.length > 1) return false;
+  const parent = parents?.[0];
+  if (parent && listed.has(parent)) return parent === older.hash;
+  return !(newer.blobBefore && older.blobAfter && newer.blobBefore !== older.blobAfter);
+}
+
 function canJoin(
   newer: GitCommitVersion,
   older: GitCommitVersion,
   currentSize: number,
   state: FileReviewState,
   contents?: ReadonlyMap<string, string>,
-  sessionJoin = true
+  sessionJoin = true,
+  listed: ReadonlySet<string> = new Set()
 ): { join: boolean; duplicate: boolean; whitespaceOnly: boolean } {
   if (isSpecial(newer, state) || isSpecial(older, state)) {
     return { join: false, duplicate: false, whitespaceOnly: false };
   }
-  // Only a straight line of edits is one group: when the newer commit did not start from the older
-  // one's text (they sit on parallel branches), the group's net change would mix the two.
-  if (newer.blobBefore && older.blobAfter && newer.blobBefore !== older.blobAfter) {
-    return { join: false, duplicate: false, whitespaceOnly: false };
-  }
+  if (!followsDirectly(newer, older, listed)) return { join: false, duplicate: false, whitespaceOnly: false };
   const newerContent = contents?.get(newer.hash);
   const olderContent = contents?.get(older.hash);
   const exactDuplicate = newerContent !== undefined && olderContent !== undefined && newerContent === olderContent;
@@ -208,6 +218,7 @@ export function groupEffectiveVersions(
 ): EffectiveVersionGroup[] {
   const groups: EffectiveVersionGroup[] = [];
   const sessionJoin = commits.length > FEW_VERSIONS;
+  const listed = new Set(commits.map((commit) => commit.hash));
   for (const commit of commits) {
     const current = groups.at(-1);
     if (!current) {
@@ -232,7 +243,8 @@ export function groupEffectiveVersions(
       current.addedLines + current.deletedLines,
       state,
       contents,
-      sessionJoin
+      sessionJoin,
+      listed
     );
     if (!decision.join) {
       groups.push({

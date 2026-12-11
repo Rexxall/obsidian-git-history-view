@@ -364,6 +364,9 @@ export class GitClient {
       this.runGit(context.repositoryRoot, [
         "-c",
         "core.quotePath=false",
+        // Merge diffs only appear with -m, which is not passed; pin it anyway so no setting adds them.
+        "-c",
+        "log.diffMerges=off",
         "log",
         "--follow",
         "--find-renames",
@@ -771,7 +774,11 @@ export class GitClient {
     };
   }
 
-  /** One commit's own metadata (time, author, subject), for a version the note's log does not list. */
+  /**
+   * The commit that last changed the note at or before `commitHash` (a parent the note's log does not
+   * list, such as one that only touched other files): the version the note had there, with its own
+   * time and subject.
+   */
   async getCommitVersion(
     repositoryRoot: string,
     commitHash: string,
@@ -783,9 +790,10 @@ export class GitClient {
       "core.quotePath=false",
       "log",
       "-1",
-      "--no-walk",
       `--format=${LOG_FORMAT}`,
-      commitHash
+      commitHash,
+      "--",
+      historicalPath
     ]);
     return parseGitLog(output, historicalPath)[0] ?? null;
   }
