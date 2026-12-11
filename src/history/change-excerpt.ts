@@ -6,7 +6,8 @@
  */
 import { diffArrays } from "diff";
 
-export type ChangeExcerptKind = "added" | "removed" | "properties" | "created" | "blank" | "unchanged";
+/** `formatted`: a line kept its words and changed only Markdown marks (a ticked task, bold, a link). */
+export type ChangeExcerptKind = "added" | "removed" | "formatted" | "properties" | "created" | "blank" | "unchanged";
 
 export interface ChangeExcerpt {
   kind: ChangeExcerptKind;
@@ -68,6 +69,15 @@ function fileName(target: string): string {
   }
 }
 
+/** What an embed shows: a file's name, or the heading or block of the same note (`#Overview`). */
+function embedName(target: string): string {
+  const trimmed = target.trim();
+  if (trimmed.startsWith("#")) return trimmed;
+  const [path, ...anchor] = trimmed.split("#");
+  const name = path!.split("/").filter(Boolean).at(-1) ?? path!;
+  return anchor.length > 0 ? `${name}#${anchor.join("#")}` : name;
+}
+
 /** A line as a reader sees it, at full length. */
 function readableText(line: string): string {
   let text = line.trim();
@@ -78,7 +88,7 @@ function readableText(line: string): string {
     .replace(/^(?:[-*+]|\d+[.)])\s+/, "")
     .replace(/^\[[ xX/-]\]\s+/, "")
     // An embedded file or image shows as its name when it has no alt text.
-    .replace(/!\[\[([^\]|]+)(?:\|[^\]]*)?\]\]/g, (_match, target: string) => fileName(target))
+    .replace(/!\[\[([^\]|]+)(?:\|[^\]]*)?\]\]/g, (_match, target: string) => embedName(target))
     .replace(/!\[([^\]]*)\]\(([^)]*)\)/g, (_match, alt: string, target: string) => alt.trim() || fileName(target))
     .replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, "$2")
     .replace(/\[\[([^\]]+)\]\]/g, "$1")
@@ -129,7 +139,9 @@ function nearestHeading(lines: string[], from: number, bodyStart: number): strin
   const last = Math.min(from, lines.length - 1);
   for (let index = bodyStart; index <= last; index += 1) {
     const line = lines[index]!;
-    const marker = FENCE.exec(line)?.[1];
+    const opening = FENCE.exec(line);
+    // A backtick fence's info string cannot hold a backtick: "```code```" on one line is inline code.
+    const marker = opening && !(opening[1]![0] === "`" && line.slice(opening[0].length).includes("`")) ? opening[1] : undefined;
     if (fence) {
       if (marker && marker[0] === fence[0] && marker.length >= fence.length && line.trim() === marker) fence = null;
       continue;
@@ -193,11 +205,23 @@ function changedLines(
     { maxEditLength: MAX_EDITS }
   );
   if (!parts) {
-    for (let index = range.beforeStart; index < range.beforeEnd; index += 1) changes.removed.push(index);
+    // Too many edits for a line diff: a line is new when the other side has fewer copies of it, so
+    // lines kept between deletions are not reported as added.
+    const counts = new Map<string, number>();
+    for (let index = range.beforeStart; index < range.beforeEnd; index += 1) {
+      counts.set(before[index]!, (counts.get(before[index]!) ?? 0) + 1);
+    }
     for (let index = range.afterStart; index < range.afterEnd; index += 1) {
-      changes.added.push(index);
-      const old = range.beforeStart + index - range.afterStart;
-      if (old < range.beforeEnd) changes.replaced.set(index, old);
+      const left = counts.get(after[index]!) ?? 0;
+      if (left > 0) counts.set(after[index]!, left - 1);
+      else changes.added.push(index);
+    }
+    for (let index = range.beforeStart; index < range.beforeEnd; index += 1) {
+      const left = counts.get(before[index]!) ?? 0;
+      if (left > 0) {
+        counts.set(before[index]!, left - 1);
+        changes.removed.push(index);
+      }
     }
     return changes;
   }
@@ -261,23 +285,34 @@ export function changeExcerpt(older: string | undefined, newer: string): ChangeE
   // unchanged body lines into the changed range.
   const body = changedLines(before, beforeBody, before.length, after, afterBody, after.length);
   if (body) {
+    let formatted: ChangeExcerpt | null = null;
     for (const index of body.added) {
       const text = readableText(after[index]!);
       if (!text) continue;
       const old = body.replaced.get(index);
       const oldText = old === undefined ? "" : readableText(before[old]!);
+      if (oldText === text) {
+        // Same words, other marks: a ticked task, bold, a link.
+        formatted ??= { kind: "formatted", text: clip(text), heading: nearestHeading(after, index - 1, afterBody) };
+        continue;
+      }
       const { prefix, suffix } = commonEnds(oldText, text);
       // A line that only lost words added nothing; it is reported below as a removal.
       if (oldText && prefix + suffix >= text.length) continue;
       return { kind: "added", text: focusedText(text, oldText ? prefix : 0), heading: nearestHeading(after, index - 1, afterBody) };
     }
+    const reformatted = new Set<number>();
+    for (const [index, old] of body.replaced) {
+      if (readableText(after[index]!) === readableText(before[old]!)) reformatted.add(old);
+    }
     for (const index of body.removed) {
       const text = readableText(before[index]!);
-      if (!text) continue;
+      if (!text || reformatted.has(index)) continue;
       const replacement = [...body.replaced].find(([, old]) => old === index)?.[0];
       const prefix = replacement === undefined ? 0 : commonEnds(text, readableText(after[replacement]!)).prefix;
       return { kind: "removed", text: focusedText(text, prefix), heading: nearestHeading(before, index - 1, beforeBody) };
     }
+    if (formatted) return formatted;
   }
   const properties = changedLines(before, 0, beforeBody, after, 0, afterBody);
   if (properties) {
