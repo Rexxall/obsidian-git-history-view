@@ -14,25 +14,39 @@
 
 <p align="center"><b>すでに Git で管理している保管庫向けです。</b>Git に残っている版だけを探せるので、保管庫を Git に入れる前の変更は見つかりません。Git が初めてなら、<a href="https://community.obsidian.md/plugins/obsidian-git">Obsidian Git</a> で定期的にコミットできます。</p>
 
+| こんなとき | こうします |
+|---|---|
+| 書いた言葉をいくつか覚えているのに、検索しても見つからない | そのノートを開き、履歴サイドバーに覚えている言葉を入力します。その文がいつ書かれ、どのコミットで消えたかがわかります。 |
+| コミットの名前がどれも `vault backup` になっている | バージョンの各行に、その版で追加または削除された一文が表示されます。 |
+| 古いファイル全体ではなく、一つの段落だけ戻したい | **「Restore this paragraph」** で元の位置に戻せます。書き込む前に結果を確認でき、あとから取り消すこともできます。 |
+
 ## 3 ステップで始める
 
 1. 「Settings → Community plugins → Browse」で **Git Note History** を検索し、インストールして有効にします。
 2. ノートを開き、左のリボンにある時計のアイコンを押します。
-3. バージョンを選び、**「Compare with current」** を押します。
+3. 覚えている言葉を **「Search versions or past content」** に入力します。または、バージョンを選んで **「Compare with current」** を押します。
 
 まだ Git を使っていない場合は、コマンドパレットで **「See an example (no repository needed)」** を実行できます。
 
 **動作環境** デスクトップ版 Obsidian <!-- DOCS-SYNC:START min -->1.13<!-- DOCS-SYNC:END --> 以降、インストール済みの Git、Git リポジトリ内の保管庫が必要です。**費用** 無料です。アカウント、ネットワーク通信、利用状況の送信はありません。履歴の閲覧では Git を読み取るだけで、プラグインがコミットすることはありません。
 
-うまく動かないときは、[AI アシスタントに貼る確認用プロンプト](docs/troubleshooting.ja.md)をどうぞ。
+## その他
 
-## AI エージェントから使う
+<details>
+<summary><b>AI エージェントから使う</b></summary>
 
 [`skills/git-note-history/`](skills/git-note-history/) に、エージェントからこのプラグインを操作する手順があります。
 フォルダーごと、Claude Code なら `~/.claude/skills/`、Codex なら `~/.codex/skills/` にコピーしてください。
 Obsidian デスクトップ版の「設定 → 一般」でコマンドラインインターフェースを有効にしてください。
 
-## その他
+</details>
+
+<details>
+<summary><b>うまく動かないときは</b></summary>
+
+うまく動かないときは、[AI アシスタントに貼る確認用プロンプト](docs/troubleshooting.ja.md)をどうぞ。
+
+</details>
 
 <details>
 <summary><b>機能一覧</b></summary>

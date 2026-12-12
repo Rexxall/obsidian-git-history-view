@@ -30,8 +30,6 @@ No Git yet? Run **See an example (no repository needed)** from the command palet
 
 **Needs** Obsidian <!-- DOCS-SYNC:START min -->1.13<!-- DOCS-SYNC:END -->+ on desktop, Git installed, and a vault inside a Git repository. **Costs** nothing: no account, no network, no telemetry. Browsing history only reads Git; the plugin never commits for you.
 
-Something not working? [Copy a fix-it prompt](docs/troubleshooting.md) for your AI assistant.
-
 ## Everything else
 
 <details>
@@ -40,6 +38,13 @@ Something not working? [Copy a fix-it prompt](docs/troubleshooting.md) for your 
 [`skills/git-note-history/`](skills/git-note-history/) contains instructions for using this plugin from an agent.
 Copy the whole folder into `~/.claude/skills/` for Claude Code or `~/.codex/skills/` for Codex.
 In Obsidian desktop, enable **Settings → General → Command line interface**.
+
+</details>
+
+<details>
+<summary><b>Something not working?</b></summary>
+
+Something not working? [Copy a fix-it prompt](docs/troubleshooting.md) for your AI assistant.
 
 </details>
 

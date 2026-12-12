@@ -14,25 +14,39 @@
 
 <p align="center"><b>适合已经用 Git 保存的库。</b>它只能找到 Git 存下的版本，库放进 Git 之前的改动找不回来。还没用 Git？可以先装 <a href="https://community.obsidian.md/plugins/obsidian-git">Obsidian Git</a>，让它定时提交。</p>
 
+| 遇到这种情况 | 这样做 |
+|---|---|
+| 记得自己写过的几个词，搜索却找不到 | 打开那篇笔记，在历史侧栏里输入这几个词。它会告诉你这段话哪天出现、哪次提交删掉了它。 |
+| 每次提交都叫 `vault backup` | 每一行版本都写出这一版加上或删掉的一句话。 |
+| 只想要回一段，不想换回整个旧文件 | **放回所在段落** 把它放回原来的位置。写入之前先看结果，之后也能撤销。 |
+
 ## 三步上手
 
 1. 在“设置 → 第三方插件 → 浏览”里搜索 **Git Note History** ，安装并启用。
 2. 打开一篇笔记，点左侧功能区的时钟图标。
-3. 选一个版本，点“和当前比较”。
+3. 在“搜索版本或历史内容”里输入记得的几个词，或者选一个版本，点“和当前比较”。
 
 还没用过 Git？在命令面板运行“看示例（不读仓库）”。
 
 **需要** 桌面版 Obsidian <!-- DOCS-SYNC:START min -->1.13<!-- DOCS-SYNC:END --> 或更新、电脑装了 Git、库在 Git 仓库里。**费用** 不要钱：不用注册，不联网，没有统计上报。浏览历史时只读 Git，插件从不替你提交。
 
-遇到问题？[复制一段排查提示词](docs/troubleshooting.zh-CN.md) 给你的 AI 助手。
+## 其余内容
 
-## 让你的 AI agent 调用
+<details>
+<summary><b>让你的 AI agent 调用</b></summary>
 
 [`skills/git-note-history/`](skills/git-note-history/) 是给 agent 使用本插件的说明。
 把整个文件夹复制到 Claude Code 的 `~/.claude/skills/` 或 Codex 的 `~/.codex/skills/`。
 在 Obsidian 桌面版的「设置 → 常规」中启用「命令行界面」。
 
-## 其余内容
+</details>
+
+<details>
+<summary><b>遇到问题？</b></summary>
+
+遇到问题？[复制一段排查提示词](docs/troubleshooting.zh-CN.md) 给你的 AI 助手。
+
+</details>
 
 <details>
 <summary><b>全部功能</b></summary>
