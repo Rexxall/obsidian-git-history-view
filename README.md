@@ -5,8 +5,6 @@
   <img src="assets/readme/hero-light.png" width="100%" alt="Git Note History: stacked pages; the top one is the history sidebar's content trail for a deleted sentence, showing when it first appeared, when it was last present (0321c1f) and which commit deleted it, with a Restore this paragraph button.">
 </picture>
 
-<h3 align="center">Get back the paragraph you deleted. Keep everything you have written since.</h3>
-
 <p align="center"><a href="https://community.obsidian.md/plugins/git-note-history"><b>Install from Obsidian</b></a> · <a href="https://rexxall.github.io/git-note-history/">See how it works</a></p>
 
 <picture>
