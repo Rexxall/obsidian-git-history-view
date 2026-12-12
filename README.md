@@ -5,6 +5,8 @@
   <img src="assets/readme/hero-light.png" width="100%" alt="Git Note History: stacked pages; the top one is the history sidebar's content trail for a deleted sentence, showing when it first appeared, when it was last present (0321c1f) and which commit deleted it, with a Restore this paragraph button.">
 </picture>
 
+<h3 align="center">Get back the paragraph you deleted. Keep everything you have written since.</h3>
+
 <p align="center"><a href="https://community.obsidian.md/plugins/git-note-history"><b>Install from Obsidian</b></a> · <a href="https://rexxall.github.io/git-note-history/">See how it works</a></p>
 
 <picture>
@@ -14,11 +16,17 @@
 
 <p align="center"><b>For vaults already kept in Git.</b> It finds what Git has saved, so edits from before your vault was in Git are not there. New to Git? <a href="https://community.obsidian.md/plugins/obsidian-git">Obsidian Git</a> can commit your vault on a schedule.</p>
 
+| When this happens | What you do |
+|---|---|
+| You remember a few words of something you wrote, and search finds nothing | Open that note and type them into the history sidebar. It shows when the text appeared and which commit removed it. |
+| Every commit is called `vault backup` | Each version row quotes a sentence it added or removed. |
+| You want one paragraph back, not the whole old file | **Restore this paragraph** puts it back where it was. You see the result before anything is written, and you can undo it. |
+
 ## Start in three steps
 
 1. Install **Git Note History** from *Settings → Community plugins → Browse* and enable it.
 2. Open a note and click the clock icon in the ribbon.
-3. Pick a version and choose *Compare with current*.
+3. Type a few words you remember into *Search versions or past content*, or pick a version and choose *Compare with current*.
 
 No Git yet? Run **See an example (no repository needed)** from the command palette.
 
@@ -26,13 +34,16 @@ No Git yet? Run **See an example (no repository needed)** from the command palet
 
 Something not working? [Copy a fix-it prompt](docs/troubleshooting.md) for your AI assistant.
 
-## Use it from your AI agent
+## Everything else
+
+<details>
+<summary><b>Use it from your AI agent</b></summary>
 
 [`skills/git-note-history/`](skills/git-note-history/) contains instructions for using this plugin from an agent.
 Copy the whole folder into `~/.claude/skills/` for Claude Code or `~/.codex/skills/` for Codex.
 In Obsidian desktop, enable **Settings → General → Command line interface**.
 
-## Everything else
+</details>
 
 <details>
 <summary><b>Every feature</b></summary>

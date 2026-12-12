@@ -3,7 +3,7 @@
   "name": "Git Note History",
   "version": "0.15.1",
   "minAppVersion": "1.13.0",
-  "description": "Browse a note's Git history, compare any two versions and restore one paragraph or the whole note with undo. Reads Git only and never commits for you.",
+  "description": "Find a sentence you deleted from a note, see which commit removed it and restore just that paragraph, with undo. Compare any two versions. Reads Git only and never commits for you.",
   "author": "Rexxall",
   "isDesktopOnly": true,
   "authorUrl": "https://github.com/Rexxall"
