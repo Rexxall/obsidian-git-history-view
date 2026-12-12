@@ -338,15 +338,22 @@ export class GitHistoryDetailView extends ItemView {
       && this.baseContent === (this.liveWorkingContent ?? this.targetContent);
   }
 
+  private restoreSource(request: DetailRequest): VersionReference {
+    return request.restoreFromTarget ? request.target : request.base;
+  }
+
   private syncRestoreButton(): void {
     const restore = this.restoreButton;
-    if (!restore?.isConnected) return;
+    if (!restore?.isConnected || !this.request) return;
+    const source = this.restoreSource(this.request);
+    if (source.kind !== "commit") return;
+    const hash = source.commit.hash.slice(0, 7);
     const same = this.isSameAsNow();
     restore.disabled = !this.hasCurrentContent() || same;
     restore.toggleClass("mod-cta", !same);
     restore.empty();
     setIcon(restore.createSpan(), "history");
-    restore.createSpan({ text: same ? tr("和现在一样", "Same as now") : tr("恢复", "Restore") });
+    restore.createSpan({ text: same ? tr("和现在一样", "Same as now") : tr(`恢复到 ${hash}`, `Restore to ${hash}`) });
     if (same) restore.setAttribute("aria-label", tr("这一版和笔记现在的内容一样，恢复不会改变任何东西", "This version matches the note as it is now; restoring it would change nothing"));
     else restore.removeAttribute("aria-label");
   }
@@ -474,7 +481,7 @@ export class GitHistoryDetailView extends ItemView {
     moreActions.createSpan({ text: tr("更多", "More") });
     moreActions.addEventListener("click", (event) => this.openActionOptions(event));
 
-    if (this.request.base.kind === "commit" && !this.request.readOnly) {
+    if (this.restoreSource(this.request).kind === "commit" && !this.request.readOnly) {
       // Compared with the note as it is now and identical: restoring would change nothing.
       const restore = actions.createEl("button", { cls: "mod-cta git-note-history-restore-primary" });
       this.restoreButton = restore;
@@ -997,7 +1004,8 @@ export class GitHistoryDetailView extends ItemView {
     this.request = {
       ...this.request,
       base: this.request.target,
-      target: this.request.base
+      target: this.request.base,
+      restoreFromTarget: false
     };
     this.activeVersionSide = this.activeVersionSide === "base" ? "target" : "base";
     this.currentChangeIndex = 0;
@@ -1780,14 +1788,14 @@ export class GitHistoryDetailView extends ItemView {
 
   private async confirmFullRestore(): Promise<void> {
     if (!this.file || !this.request || this.request.readOnly || !this.hasCurrentContent()) return;
-    const base = this.request.base;
-    if (base.kind !== "commit") return;
     const file = this.file;
     const request = this.request;
+    const source = this.restoreSource(request);
+    if (source.kind !== "commit") return;
     const generation = this.contentGeneration;
-    const commit = base.commit;
-    const targetContent = this.baseContent;
-    const sourceLabel = this.versionReceiptLabel(request.base);
+    const commit = source.commit;
+    const targetContent = request.restoreFromTarget ? this.targetContent : this.baseContent;
+    const sourceLabel = this.versionReceiptLabel(source);
     const currentContent = await this.app.vault.read(file);
     if (!this.isContentContextCurrent(request, file, generation)) {
       new Notice(tr("对比已经切换，请重新发起恢复。", "The compare has changed; start the restore again."));
@@ -1853,13 +1861,14 @@ export class GitHistoryDetailView extends ItemView {
       !file
       || !request
       || request.readOnly
-      || request.base.kind !== "commit"
       || !this.isContentContextCurrent(request, file, generation)
     ) return;
+    const source = expected ? this.restoreSource(request) : request.base;
+    if (source.kind !== "commit") return;
     const content = expected?.content ?? this.baseContent;
     const parentPath = file.parent?.path;
     const folder = !parentPath || parentPath === "/" ? "" : `${parentPath}/`;
-    const baseName = `${file.basename}.git-${request.base.commit.shortHash}`;
+    const baseName = `${file.basename}.git-${source.commit.shortHash}`;
     let candidate = normalizePath(`${folder}${baseName}.md`);
     let suffix = 2;
     while (this.app.vault.getAbstractFileByPath(candidate)) {

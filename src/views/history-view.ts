@@ -184,6 +184,7 @@ export class GitNoteHistoryView extends ItemView {
   private selectedIndex = 0;
   private readonly compareSelection = new Set<string>();
   private refreshGeneration = 0;
+  private pendingChange: symbol | null = null;
   private refreshTimer: number | null = null;
   private hoverTimer: number | null = null;
   private hoverHash = "";
@@ -279,6 +280,7 @@ export class GitNoteHistoryView extends ItemView {
   }
 
   async onClose(): Promise<void> {
+    this.pendingChange = null;
     if (this.refreshTimer !== null) window.clearTimeout(this.refreshTimer);
     if (this.hoverTimer !== null) window.clearTimeout(this.hoverTimer);
     this.cancelContentSearch();
@@ -660,18 +662,20 @@ export class GitNoteHistoryView extends ItemView {
   }
 
   /**
-   * The version a change is measured from, the same one its excerpt uses; null for the first version.
+   * The excerpt's base, null for a first version and undefined if the lookup failed.
    * A parent the note's log does not list is looked up in Git, so it shows its own time and subject.
    */
-  private async versionBefore(oldest: GitCommitVersion): Promise<GitCommitVersion | null> {
+  private async versionBefore(oldest: GitCommitVersion): Promise<GitCommitVersion | null | undefined> {
     const history = this.history;
-    if (!history) return null;
+    if (!history) return undefined;
     const base = excerptBase(history.commits, oldest, history.hasMoreHistory);
-    if (!base || base.kind === "root") return null;
+    if (!base) return undefined;
+    if (base.kind === "root") return null;
     if (base.commit) return base.commit;
-    return this.plugin.gitClient
+    const version = await this.plugin.gitClient
       .getCommitVersion(history.context.repositoryRoot, base.hash, base.path)
       .catch(() => null);
+    return version ?? undefined;
   }
 
   private matchLabel(commit: GitCommitVersion): string {
@@ -1578,9 +1582,21 @@ export class GitNoteHistoryView extends ItemView {
   private async openVersionChange(newest: GitCommitVersion, oldest: GitCommitVersion): Promise<void> {
     if (!this.targetFile || !this.history) return;
     const history = this.history;
+    const pending = Symbol();
+    this.pendingChange = pending;
     const older = await this.versionBefore(oldest);
-    if (!this.targetFile || this.history !== history) return;
-    if (!older) {
+    if (!this.targetFile || this.history !== history || this.pendingChange !== pending) return;
+    if (older === undefined) {
+      new Notice(createFragment((message) => {
+        message.createSpan({ text: tr("无法读取上一版。", "Could not read the previous version.") });
+        const compare = message.createEl("button", { text: tr("和当前比较", "Compare with current") });
+        compare.addEventListener("click", () => {
+          if (this.history === history && this.pendingChange === pending) void this.openAgainstWorking(newest);
+        });
+      }), 8000);
+      return;
+    }
+    if (older === null) {
       await this.openAgainstWorking(newest);
       return;
     }
@@ -1589,6 +1605,7 @@ export class GitNoteHistoryView extends ItemView {
       repositoryRoot: this.history.context.repositoryRoot,
       base: { kind: "commit", commit: older },
       target: { kind: "commit", commit: newest },
+      restoreFromTarget: true,
       initialMode: this.plugin.getFileReviewState(this.history.context).detailMode ?? this.plugin.settings.defaultDetailMode
     });
   }
@@ -2581,6 +2598,7 @@ export class GitNoteHistoryView extends ItemView {
   }
 
   private async openAgainstWorking(commit: GitCommitVersion, mode?: DetailMode): Promise<void> {
+    this.pendingChange = null;
     if (!this.targetFile || !this.history) return;
     await this.plugin.openDetail({
       filePath: this.targetFile.path,
@@ -2592,6 +2610,7 @@ export class GitNoteHistoryView extends ItemView {
   }
 
   private async openSelectedComparison(): Promise<void> {
+    this.pendingChange = null;
     if (!this.targetFile || !this.history || this.compareSelection.size !== 2) return;
     const selected = this.history.commits.filter((commit) => this.compareSelection.has(commit.hash));
     if (selected.length !== 2) return;

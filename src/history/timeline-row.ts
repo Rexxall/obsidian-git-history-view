@@ -27,11 +27,12 @@ export function excerptBase(
   // The note's path at the parent: a rename's old path, which Git gives with the rename.
   const parentPath = oldest.previousPath
     ?? (["R", "C"].includes(oldest.changeType) && next ? next.historicalPath : oldest.historicalPath);
-  const parent = oldest.parentHashes?.[0];
+  const parent = oldest.noteParentHash ?? oldest.parentHashes?.[0];
   if (oldest.blobBefore !== undefined && /^0+$/.test(oldest.blobBefore)) return { kind: "root" };
   // The parent itself, when the note's log lists it: the version the commit was made from.
   const parentCommit = parent ? commits.find((commit) => commit.hash === parent) : undefined;
   if (parentCommit) return { kind: "version", hash: parentCommit.hash, path: parentCommit.historicalPath, commit: parentCommit };
+  if (oldest.noteParentHash !== undefined && parent) return { kind: "version", hash: parent, path: parentPath };
   if (oldest.blobBefore !== undefined) {
     // The parent only touched other files: the blob the commit started from names the version. In a
     // straight history it is the next entry, and no other text has to be read.

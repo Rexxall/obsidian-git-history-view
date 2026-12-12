@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { FileSystemAdapter } from "obsidian";
 import type { App, TFile } from "obsidian";
 import { GitClient } from "../src/git/git-client";
@@ -166,6 +166,103 @@ describe("merges in a note's history", () => {
     const groups = groupEffectiveVersions(history.commits, {});
     const holding = groups.find((group) => group.commits.includes(f1))!;
     expect(holding.commits.map((item) => item.subject)).toEqual(["vault backup: f1"]);
+  });
+
+  it("skips a parallel revert across an unrelated commit", async () => {
+    const { git, write, client, note } = repository();
+    const original = "top\n1\n2\n3\n4\nend\n";
+    write("start\n");
+    git(["add", "Note.md"]);
+    git(["commit", "-qm", "start"], 0);
+    write(original);
+    git(["commit", "-qam", "v0"], 1);
+    const v0 = git(["rev-parse", "HEAD"]).trim();
+    const main = git(["branch", "--show-current"]).trim();
+    write(original + "temporary\n");
+    git(["commit", "-qam", "m1"], 2);
+    write(original);
+    git(["commit", "-qam", "m2"], 3);
+    git(["checkout", "-qb", "feature", v0]);
+    write("other\n", "other.md");
+    git(["add", "other.md"]);
+    git(["commit", "-qm", "other"], 4);
+    write(original + "feature\n");
+    git(["commit", "-qam", "f1"], 5);
+    git(["checkout", "-q", main]);
+    write(original.replace("top", "main"));
+    git(["commit", "-qam", "m3"], 6);
+    git(["merge", "-q", "--no-edit", "feature"], 7);
+
+    const history = await client.loadFileHistory(note);
+    const f1 = history.commits.find((item) => item.subject === "f1")!;
+    const base = excerptBase(history.commits, f1, history.hasMoreHistory);
+    expect(base?.kind).toBe("version");
+    if (base?.kind !== "version") return;
+    const version = base.commit ?? await client.getCommitVersion(history.context.repositoryRoot, base.hash, base.path);
+    expect.soft(version?.subject).toBe("v0");
+    const holding = groupEffectiveVersions(history.commits, {}).find((group) => group.commits.includes(f1))!;
+    expect(holding.commits.map((item) => item.subject)).toEqual(["f1"]);
+
+    // Even when v0 is outside the window, m2 is still the parent of m3 on the other branch.
+    const limited = await client.loadFileHistory(note, 3);
+    const child = limited.commits.find((item) => item.subject === "f1")!;
+    const prior = excerptBase(limited.commits, child, limited.hasMoreHistory);
+    expect(prior?.kind).toBe("version");
+    if (prior?.kind !== "version") return;
+    const resolved = prior.commit ?? await client.getCommitVersion(limited.context.repositoryRoot, prior.hash, prior.path);
+    expect(resolved?.hash).toBe(v0);
+  });
+
+  it("runs rev-list and working tree stats in parallel", async () => {
+    const { git, write, client, note } = repository();
+    for (const text of ["one", "two", "one"]) {
+      write(text);
+      git(["add", "Note.md"]);
+      git(["commit", "-qm", text]);
+    }
+    git(["commit", "--allow-empty", "-qm", "unrelated"]);
+    write("after");
+    git(["commit", "-qam", "after"]);
+
+    const runner = client as unknown as { runGit(cwd: string, args: string[], input?: string): Promise<string> };
+    const runGit = runner.runGit.bind(client);
+    const pending = new Set<string>();
+    let overlapped = false;
+    vi.spyOn(runner, "runGit").mockImplementation(async (cwd, args, input) => {
+      const command = args[0]!;
+      if (command !== "rev-list" && !(command === "diff" && args.includes("--numstat"))) {
+        return runGit(cwd, args, input);
+      }
+      pending.add(command);
+      if (pending.size === 2) overlapped = true;
+      try {
+        return await runGit(cwd, args, input);
+      } finally {
+        pending.delete(command);
+      }
+    });
+    const history = await client.loadFileHistory(note);
+    expect(history.commits[0]!.noteParentHash).toBe(history.commits[1]!.hash);
+    expect(history.workingTreeStats).toMatchObject({ addedLines: 0, deletedLines: 0 });
+    expect(overlapped).toBe(true);
+  });
+
+  it("keeps a linear revert as the base across an unrelated commit", async () => {
+    const { git, write, client, note } = repository();
+    for (const [index, text] of ["start", "one", "two", "same", "temporary", "same"].entries()) {
+      write(text);
+      git(["add", "Note.md"]);
+      git(["commit", "-qm", `vault backup: ${index}`], index);
+    }
+    const revert = git(["rev-parse", "HEAD"]).trim();
+    write("other", "other.md");
+    git(["add", "other.md"]);
+    git(["commit", "-qm", "other"], 6);
+    write("after");
+    git(["commit", "-qam", "vault backup: after"], 7);
+    const history = await client.loadFileHistory(note);
+    expect(excerptBase(history.commits, history.commits[0]!, false)).toMatchObject({ hash: revert });
+    expect(groupEffectiveVersions(history.commits, {})).toHaveLength(1);
   });
 
   it("still merges quick backups when other files were committed in between", async () => {

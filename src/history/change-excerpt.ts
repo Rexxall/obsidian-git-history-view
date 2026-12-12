@@ -78,6 +78,12 @@ function embedName(target: string): string {
   return anchor.length > 0 ? `${name}#${anchor.join("#")}` : name;
 }
 
+/** Two different attachments can have the same visible name or alt text. */
+function attachmentTargets(line: string): string[] {
+  return Array.from(line.matchAll(/!\[\[([^\]|]+)(?:\|[^\]]*)?\]\]|!\[[^\]]*\]\(([^)]*)\)/g),
+    (match) => match[1]?.trim() ?? match[2]!.trim().split(/\s+["'(]/)[0]!.replace(/^<|>$/g, ""));
+}
+
 /** A line as a reader sees it, at full length. */
 function readableText(line: string): string {
   let text = line.trim();
@@ -223,6 +229,18 @@ function changedLines(
         changes.removed.push(index);
       }
     }
+    // Equal counts can hide a permutation. Skip blank lines so moving only whitespace stays blank.
+    if (!changes.added.length && !changes.removed.length) {
+      let old = range.beforeStart;
+      for (let index = range.afterStart; index < range.afterEnd; index += 1) {
+        if (!after[index]!.trim()) continue;
+        while (old < range.beforeEnd && !before[old]!.trim()) old += 1;
+        if (after[index] !== before[old++] && readableLine(after[index]!)) {
+          changes.added.push(index);
+          break;
+        }
+      }
+    }
     return changes;
   }
   let beforeIndex = range.beforeStart;
@@ -292,6 +310,14 @@ export function changeExcerpt(older: string | undefined, newer: string): ChangeE
       const old = body.replaced.get(index);
       const oldText = old === undefined ? "" : readableText(before[old]!);
       if (oldText === text) {
+        if (old !== undefined && after[index]!.includes("![")) {
+          const previous = attachmentTargets(before[old]!);
+          const changed = attachmentTargets(after[index]!).find((path, i) => previous[i] !== undefined && previous[i] !== path);
+          // Keep remote URLs and their query parameters out of the timeline.
+          if (changed && !/^(?:[a-z][\w+.-]*:|\/\/)/i.test(changed)) {
+            return { kind: "added", text: clip(changed), heading: nearestHeading(after, index - 1, afterBody) };
+          }
+        }
         // Same words, other marks: a ticked task, bold, a link.
         formatted ??= { kind: "formatted", text: clip(text), heading: nearestHeading(after, index - 1, afterBody) };
         continue;

@@ -2,6 +2,20 @@ import { describe, expect, it } from "vitest";
 import { changeExcerpt, isGenericSubject, readableLine } from "../src/history/change-excerpt";
 
 describe("changeExcerpt", () => {
+  it("shows moved text after a large reversal", () => {
+    const lines = Array.from({ length: 102 }, (_, index) => `Line ${index}`);
+    const excerpt = changeExcerpt(lines.join("\n"), [...lines].reverse().join("\n"));
+    expect(excerpt).toMatchObject({ kind: "added", text: "Line 101" });
+  });
+
+  it("shows the new path when replacing a same-name attachment", () => {
+    expect(changeExcerpt("![[old/x.pdf]]", "![[new/x.pdf]]")).toMatchObject({ kind: "added", text: "new/x.pdf" });
+    expect(changeExcerpt("![](old/x.png)", "![](new/x.png)")).toMatchObject({ kind: "added", text: "new/x.png" });
+    expect(changeExcerpt("![[old/x.pdf|100]]", "![[old/x.pdf|200]]").kind).toBe("formatted");
+    expect(changeExcerpt("![Plot](https://example.org/x.png?q=1)", "![Plot](https://example.org/x.png?q=2)"))
+      .toMatchObject({ kind: "formatted", text: "Plot" });
+  });
+
   it("shows the sentence a version added, under its heading", () => {
     const older = "# Reading\n\n## Chapter 2\n\n- First note.\n";
     const newer = "# Reading\n\n## Chapter 2\n\n- First note.\n- Keep the word mono no aware.\n";

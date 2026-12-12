@@ -18,6 +18,8 @@ export interface GitCommitVersion {
   trailers: Record<string, string>;
   /** Parent commits as Git recorded them; absent when the log was read without them. */
   parentHashes?: string[];
+  /** Previous change to this path when identical blobs make the base ambiguous. Null if unresolved. */
+  noteParentHash?: string | null;
   /** For a rename or copy, the path at the parent. */
   previousPath?: string;
   /** The note's blob before and after this commit, when the log was read with `--raw` (all zeros: absent). */
@@ -280,6 +282,8 @@ export interface DetailRequest {
   repositoryRoot: string;
   base: VersionReference;
   target: VersionReference;
+  /** A timeline row opens its diff with the clicked version on the right. */
+  restoreFromTarget?: boolean;
   initialMode?: DetailMode;
   readOnly?: boolean;
   allowRecoveryCollection?: boolean;

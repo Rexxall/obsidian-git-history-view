@@ -1,24 +1,35 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { EffectiveVersionGroup, GitCommitVersion, GitFileHistory } from "../src/models";
+import { getLanguage, Notice } from "obsidian";
+
+const preview = vi.hoisted(() => vi.fn());
+vi.mock("../src/ui/restore-preview-modal", () => ({
+  RestorePreviewModal: class {
+    constructor(_app: unknown, options: unknown) { preview(options); }
+    open(): void {}
+  }
+}));
 
 vi.mock("obsidian", () => ({
   App: class {},
+  FuzzySuggestModal: class {},
   ItemView: class {},
   MarkdownRenderer: { render: vi.fn() },
   Menu: class {},
   Modal: class {},
-  Notice: class {},
+  Notice: vi.fn(),
   SearchComponent: class {},
   Setting: class {},
   TFile: class {},
   TFolder: class {},
   WorkspaceLeaf: class {},
-  getLanguage: () => "en",
+  getLanguage: vi.fn(() => "en"),
   normalizePath: (value: string) => value,
   setIcon: vi.fn()
 }));
 
 import { GitNoteHistoryView } from "../src/views/history-view";
+import { GitHistoryDetailView } from "../src/views/detail-view";
 import { excerptBase } from "../src/history/timeline-row";
 
 /** Just enough of Obsidian's element helpers to render a timeline row in Node. */
@@ -56,6 +67,7 @@ class FakeElement {
   removeAttribute(key: string): void { this.attributes.delete(key); }
   getAttribute(key: string): string | null { return this.attributes.get(key) ?? null; }
   setText(text: string): void { this.text = text; }
+  empty(): void { this.children = []; this.text = ""; }
   toggleClass(name: string, on: boolean): void { if (on) this.classes.add(name); else this.classes.delete(name); }
   addClass(name: string): void { this.classes.add(name); }
   removeClass(name: string): void { this.classes.delete(name); }
@@ -110,6 +122,9 @@ interface ViewInternals {
   renderEffectiveGroupRow: (container: FakeElement, group: EffectiveVersionGroup, index: number, groups: EffectiveVersionGroup[], state: object) => void;
   renderCommitRow: (container: FakeElement, commit: GitCommitVersion, index: number, state: object) => void;
   openEffectiveGroupComparison: (group: EffectiveVersionGroup, index?: number, groups?: EffectiveVersionGroup[]) => Promise<void>;
+  openAgainstWorking: (commit: GitCommitVersion) => Promise<void>;
+  openSelectedComparison: () => Promise<void>;
+  compareSelection: Set<string>;
   setFile: (file: unknown) => Promise<void>;
   expandedGroups: Set<string>;
 }
@@ -275,6 +290,198 @@ describe("timeline rows in the history view", () => {
 
 const blob = (n: number): string => n.toString(16).padStart(40, "0");
 const ZERO = "0".repeat(40);
+
+describe("opening a timeline change", () => {
+  beforeEach(() => vi.clearAllMocks());
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("restores the representative when clicking a collapsed group", async () => {
+    const newest = commit("cccccccc", "Latest", { parentHashes: ["bbbbbbbb"] });
+    const oldest = commit("bbbbbbbb", "First edit", { parentHashes: ["aaaaaaaa"] });
+    const before = commit("aaaaaaaa", "Before", { changeType: "A" });
+    const { view, openDetail } = makeView([newest, oldest, before], { cccccccc: "C", bbbbbbbb: "B", aaaaaaaa: "A" });
+    const merged = group([newest, oldest], "Two edits");
+    const container = new FakeElement("div");
+    view.renderEffectiveGroupRow(container, merged, 0, [merged], {});
+    trigger(container).click();
+    await new Promise((done) => setTimeout(done, 0));
+    expect(openDetail).toHaveBeenCalledWith(expect.objectContaining({
+      base: { kind: "commit", commit: before },
+      target: { kind: "commit", commit: newest },
+      restoreFromTarget: true
+    }));
+  });
+
+  it.each(["raw", "member"])("restores the clicked %s version", async (row) => {
+    const latest = commit("cccccccc", "Latest", { parentHashes: ["bbbbbbbb"] });
+    const chosen = commit("bbbbbbbb", "Chosen", { parentHashes: ["aaaaaaaa"] });
+    const older = commit("aaaaaaaa", "Older", { changeType: "A" });
+    const { view, openDetail } = makeView([latest, chosen, older], { cccccccc: "C", bbbbbbbb: "B", aaaaaaaa: "A" });
+    const container = new FakeElement("div");
+    if (row === "raw") {
+      view.renderCommitRow(container, chosen, 1, {});
+      trigger(container).click();
+    } else {
+      const merged = group([latest, chosen], "Two edits");
+      view.expandedGroups.add(merged.id);
+      view.renderEffectiveGroupRow(container, merged, 0, [merged], {});
+      container.find("git-note-history-effective-member")[1]!.click();
+    }
+    await new Promise((done) => setTimeout(done, 0));
+    const request = openDetail.mock.calls[0]![0];
+    expect(request).toMatchObject({ base: { commit: older }, target: { commit: chosen } });
+    const create = vi.fn(async () => ({}));
+    const restore = vi.fn(async () => false);
+    const detail = Object.create(GitHistoryDetailView.prototype);
+    Object.assign(detail, {
+      request, file: { basename: "Note" }, generation: 1, contentGeneration: 1,
+      baseContent: "A", targetContent: "B",
+      app: {
+        vault: { read: async () => "Working", getAbstractFileByPath: () => null, create },
+        workspace: { getLeaf: () => ({ openFile: vi.fn() }) }
+      },
+      plugin: { restoreService: { restore } }
+    });
+    await detail.confirmFullRestore();
+    const options = preview.mock.calls[0]![0];
+    expect(options).toMatchObject({ targetContent: "B", sourceLabel: expect.stringContaining(chosen.shortHash) });
+    await options.onSaveCopy();
+    expect(create).toHaveBeenCalledWith("Note.git-bbbbbbb.md", "B");
+    await options.onConfirm();
+    expect(restore).toHaveBeenCalledWith(detail.file, "B", expect.objectContaining({ sourceLabel: options.sourceLabel }));
+
+    // Changing either side keeps the restore on the right until the sides are swapped.
+    detail.loadComparison = vi.fn();
+    detail.setVersionReference("target", { kind: "commit", commit: latest });
+    detail.targetContent = "C";
+    await detail.confirmFullRestore();
+    expect(preview.mock.calls[1]![0]).toMatchObject({ targetContent: "C", sourceLabel: expect.stringContaining(latest.shortHash) });
+    detail.setVersionReference("base", { kind: "commit", commit: chosen });
+    expect(detail.request.restoreFromTarget).toBe(true);
+    detail.swapVersions();
+    expect(detail.request.restoreFromTarget).toBe(false);
+    expect(detail.request.base.commit).toBe(latest);
+  });
+
+  it("keeps the restore target when comparing with the previous version", () => {
+    const [latest, previous, oldest] = [commit("cccccccc", "C"), commit("bbbbbbbb", "B"), commit("aaaaaaaa", "A")];
+    const detail = Object.create(GitHistoryDetailView.prototype);
+    Object.assign(detail, {
+      request: { base: { kind: "commit", commit: oldest }, target: { kind: "commit", commit: latest }, restoreFromTarget: true },
+      historyCommits: [latest, previous, oldest],
+      loadComparison: vi.fn()
+    });
+    detail.compareAdjacentVersions();
+    expect(detail.request.base.commit).toBe(previous);
+    expect(detail.request.restoreFromTarget).toBe(true);
+  });
+
+  it.each(["zh", "en"])("labels Restore with the source's seven-digit hash (%s)", (language) => {
+    const detail = Object.create(GitHistoryDetailView.prototype);
+    const button = new FakeElement("button");
+    const base = { kind: "commit", commit: commit("aaaaaaaa", "A") };
+    const target = { kind: "commit", commit: commit("bbbbbbbb", "B", { shortHash: "bbbbbbbb" }) };
+    Object.assign(detail, { restoreButton: button, request: { base, target, restoreFromTarget: true } });
+    vi.mocked(getLanguage).mockReturnValueOnce(language);
+    detail.syncRestoreButton();
+    expect(button.textContent.trim()).toBe(language === "zh" ? "恢复到 bbbbbbb" : "Restore to bbbbbbb");
+    detail.request = { base, target };
+    vi.mocked(getLanguage).mockReturnValueOnce(language);
+    detail.syncRestoreButton();
+    expect(button.textContent.trim()).toBe(language === "zh" ? "恢复到 aaaaaaa" : "Restore to aaaaaaa");
+  });
+
+  it("saves the right version from the preview after switching the left to working", async () => {
+    const create = vi.fn(async () => ({}));
+    const detail = Object.create(GitHistoryDetailView.prototype);
+    Object.assign(detail, {
+      request: {
+        base: { kind: "commit", commit: commit("aaaaaaaa", "A") },
+        target: { kind: "commit", commit: commit("bbbbbbbb", "B") },
+        restoreFromTarget: true
+      },
+      file: { basename: "Note" }, targetContent: "B", loadComparison: vi.fn(),
+      app: {
+        vault: { read: async () => "Working", getAbstractFileByPath: () => null, create },
+        workspace: { getLeaf: () => ({ openFile: vi.fn() }) }
+      }
+    });
+    detail.setVersionReference("base", { kind: "working", label: "Working copy" });
+    await detail.confirmFullRestore();
+    await preview.mock.calls[0]![0].onSaveCopy();
+    expect(create).toHaveBeenCalledWith("Note.git-bbbbbbb.md", "B");
+  });
+
+  it.each(["working", "selected"])("ignores a late parent after a %s comparison", async (mode) => {
+    const newer = commit("cccccccc", "Newer", { parentHashes: ["bbbbbbbb"] });
+    const older = commit("bbbbbbbb", "Older", { parentHashes: ["aaaaaaaa"] });
+    const { view, openDetail } = makeView([newer, older], {}, true);
+    let finish!: (parent: GitCommitVersion) => void;
+    const getCommitVersion = () => new Promise<GitCommitVersion>((resolve) => { finish = resolve; });
+    Object.assign(view, { plugin: { ...(view as unknown as { plugin: object }).plugin, gitClient: { getCommitVersion } } });
+    const first = view.openEffectiveGroupComparison(group([older], "Older"));
+    if (mode === "working") {
+      await view.openAgainstWorking(older);
+    } else {
+      view.compareSelection = new Set([older.hash, newer.hash]);
+      await view.openSelectedComparison();
+    }
+    finish(commit("aaaaaaaa", "Parent"));
+    await first;
+    expect(openDetail).toHaveBeenCalledOnce();
+    expect(openDetail.mock.calls[0]![0]).toMatchObject({
+      base: { commit: older }, target: mode === "working" ? { kind: "working" } : { commit: newer }
+    });
+    expect(openDetail.mock.calls[0]![0].restoreFromTarget).toBeUndefined();
+  });
+
+  it("ignores a late parent after a second row click", async () => {
+    const newer = commit("cccccccc", "Newer", { parentHashes: ["bbbbbbbb"] });
+    const older = commit("bbbbbbbb", "Older", { parentHashes: ["aaaaaaaa"] });
+    const { view, openDetail } = makeView([newer, older], {}, true);
+    let finish!: (parent: GitCommitVersion) => void;
+    const getCommitVersion = vi.fn(() => new Promise<GitCommitVersion>((resolve) => { finish = resolve; }));
+    Object.assign(view, { plugin: { ...(view as unknown as { plugin: object }).plugin, gitClient: { getCommitVersion } } });
+    const first = view.openEffectiveGroupComparison(group([older], "Older"));
+    await view.openEffectiveGroupComparison(group([newer], "Newer"));
+    finish(commit("aaaaaaaa", "Parent"));
+    await first;
+    expect(openDetail.mock.calls.map(([request]) => request.target.commit.hash)).toEqual([newer.hash]);
+  });
+
+  it.each(["error", "empty"])("offers Compare with current for an unresolved parent (%s)", async (result) => {
+    const message = new FakeElement("fragment");
+    vi.stubGlobal("createFragment", (build: (fragment: FakeElement) => void) => {
+      build(message);
+      return message;
+    });
+    const child = commit("bbbbbbbb", "Child", { parentHashes: ["aaaaaaaa"] });
+    const { view, openDetail } = makeView([child], {}, true);
+    const getCommitVersion = vi.fn(async () => {
+      if (result === "error") throw new Error("Git failed");
+      return null;
+    });
+    Object.assign(view, { plugin: { ...(view as unknown as { plugin: object }).plugin, gitClient: { getCommitVersion } } });
+    await view.openEffectiveGroupComparison(group([child], "Child"));
+    expect(openDetail).not.toHaveBeenCalled();
+    expect(Notice).toHaveBeenCalledOnce();
+    expect(Notice).toHaveBeenCalledWith(message, expect.any(Number));
+    expect(message.textContent.trim()).toBe("Could not read the previous version. Compare with current");
+    message.children.find((child) => child.tag === "button")!.click();
+    expect(openDetail).toHaveBeenCalledWith(expect.objectContaining({
+      base: { kind: "commit", commit: child }, target: expect.objectContaining({ kind: "working" })
+    }));
+  });
+
+  it("keeps the working copy comparison for a first version", async () => {
+    const root = commit("aaaaaaaa", "First", { changeType: "A", parentHashes: [] });
+    const { view, openDetail } = makeView([root], {});
+    await view.openEffectiveGroupComparison(group([root], "First"));
+    expect(openDetail).toHaveBeenCalledWith(expect.objectContaining({
+      base: { kind: "commit", commit: root }, target: expect.objectContaining({ kind: "working" })
+    }));
+  });
+});
 
 describe("timeline rows, second review", () => {
   it("opens a parent the log does not list with its own time and subject", async () => {

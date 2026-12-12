@@ -276,7 +276,10 @@ export class GitClient {
       commit.deletedLines = commitStats.deletedLines;
     }
 
-    const workingTreeStats = await this.getWorkingTreeStats(context, status.untracked, file, workingRename?.originalPath);
+    const [workingTreeStats] = await Promise.all([
+      this.getWorkingTreeStats(context, status.untracked, file, workingRename?.originalPath),
+      this.resolveRepeatedBlobs(context.repositoryRoot, commits)
+    ]);
     const empty = commits.length === 0 ? await this.explainEmptyHistory(context, status) : null;
 
     return {
@@ -352,6 +355,41 @@ export class GitClient {
         similarity: Math.round(match.similarity * 100) / 100
       }
     };
+  }
+
+  /** A revert can give parallel branches the same text. Ask Git for path parents only for ambiguous gaps. */
+  private async resolveRepeatedBlobs(root: string, commits: GitCommitVersion[]): Promise<void> {
+    const listed = new Set(commits.map((commit) => commit.hash));
+    const repeated = new Set<string>();
+    for (const side of ["blobBefore", "blobAfter"] as const) {
+      const seen = new Set<string>();
+      for (const commit of commits) {
+        const blob = commit[side];
+        if (!blob) continue;
+        if (seen.has(blob)) repeated.add(blob);
+        seen.add(blob);
+      }
+    }
+    const byPath = new Map<string, GitCommitVersion[]>();
+    for (const commit of commits) {
+      const parent = commit.parentHashes?.[0];
+      if (!parent || listed.has(parent) || !commit.blobBefore || !repeated.has(commit.blobBefore) || /^0+$/.test(commit.blobBefore)) continue;
+      const path = commit.previousPath ?? commit.historicalPath;
+      const pending = byPath.get(path) ?? [];
+      pending.push(commit);
+      byPath.set(path, pending);
+    }
+    for (const [path, pending] of byPath) {
+      // Unlike --follow, --parents on a single path skips intervening edits to other files.
+      const output = await this.runGit(root, [
+        "rev-list", "--parents", `--max-count=${commits.length}`, "HEAD", "--", path
+      ]).catch(() => "");
+      const parents = new Map(output.trim().split("\n").map((line) => {
+        const [hash, parent] = line.split(" ");
+        return [hash, parent];
+      }));
+      for (const commit of pending) commit.noteParentHash = parents.get(commit.hash) ?? null;
+    }
   }
 
   /** `git log --follow` plus a matching `--numstat` pass for one path in the repository. */

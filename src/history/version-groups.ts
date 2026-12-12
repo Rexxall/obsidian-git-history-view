@@ -148,6 +148,7 @@ function isSpecial(commit: GitCommitVersion, state: FileReviewState): boolean {
 function followsDirectly(newer: GitCommitVersion, older: GitCommitVersion, listed: ReadonlySet<string>): boolean {
   const parents = newer.parentHashes;
   if (parents && parents.length > 1) return false;
+  if (newer.noteParentHash !== undefined) return newer.noteParentHash === older.hash;
   const parent = parents?.[0];
   if (parent && listed.has(parent)) return parent === older.hash;
   return !(newer.blobBefore && older.blobAfter && newer.blobBefore !== older.blobAfter);
