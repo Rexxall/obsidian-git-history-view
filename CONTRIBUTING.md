@@ -9,6 +9,8 @@ npm run check          # build, lint and tests together
 npm run release:check  # check, release zip and a byte check of the build
 ```
 
+[AGENTS.md](AGENTS.md) lists the constraints a change must keep (read-only Git, writes, startup, interface).
+
 The integration tests create throwaway Git repositories, so Git must be installed. `styles.css` is generated: edit `styles/` and commit the rebuilt file with it. Versions are in [CHANGELOG.md](CHANGELOG.md); the release checklist is in [RELEASING.md](RELEASING.md).
 
 The README promises that the plugin only reads Git and never touches the network (*Safety and privacy*). Open an issue first for any change that would alter that, and update the *What the plugin touches* table in both READMEs when a change adds a new kind of access.
