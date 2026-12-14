@@ -56,6 +56,12 @@
   transform: scale(0.96);
 }
 
+/* The capsule rule above drops Obsidian's focus shadow; keyboard users still need to see where Enter goes. */
+.modal.ap-modal:where(.gnh-modal) button:focus-visible {
+  outline: 2px solid var(--ap-accent);
+  outline-offset: 2px;
+}
+
 .ap.git-note-history-view button.mod-cta,
 .ap.git-note-history-detail-view button.mod-cta,
 .ap.git-note-history-detail-view button.git-note-history-restore-primary,

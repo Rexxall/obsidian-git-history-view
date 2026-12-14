@@ -30,6 +30,14 @@ describe("parseGitLog", () => {
     });
   });
 
+  it("keeps the short hash short when the log was read with --no-abbrev", () => {
+    const full = "ce32d11ecbbd3501961c6db87b8486295bb5e537";
+    const raw =
+      `${RS}${full}${FS}${full}${FS}Alice${FS}alice@example.com${FS}2026-07-15T12:00:00+09:00${FS}Update note\nM\tNotes/current.md\n`;
+
+    expect(parseGitLog(raw, "Notes/current.md")[0]).toMatchObject({ hash: full, shortHash: "ce32d11" });
+  });
+
   it("tracks the historical path across a rename", () => {
     const raw =
       `${RS}aaaaaaaa${FS}aaaaaaa${FS}Alice${FS}alice@example.com${FS}2026-07-15T12:00:00+09:00${FS}Edit renamed note\nM\tNotes/new.md\n` +

@@ -137,7 +137,8 @@ export function parseGitLog(raw: string, currentPath: string): GitCommitVersion[
 
     commits.push({
       hash,
-      shortHash,
+      // `--no-abbrev` (used with `--raw` for blob ids) also expands `%h` to the full hash.
+      shortHash: shortHash.length < hash.length ? shortHash : hash.slice(0, 7),
       authorName,
       authorEmail,
       authoredAt,

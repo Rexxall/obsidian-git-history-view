@@ -379,7 +379,8 @@ describe("the compare follows edits saved to the note", () => {
       loadComparison,
       render,
       restoreButton: button,
-      liveWorkingContent: null
+      liveWorkingContent: null,
+      sameAsNowCheck: 0
     });
     (fixture.view as unknown as { syncRestoreButton: () => void }).syncRestoreButton();
     return { ...fixture, loadComparison, render, button };
@@ -410,6 +411,25 @@ describe("the compare follows edits saved to the note", () => {
     const { view, button } = sameAsNowFixture(async () => { throw new Error("gone"); });
     await expect(refresh(view)).resolves.toBeUndefined();
     expect(button.disabled).toBe(true);
+  });
+
+  it("keeps the newest save when an older read finishes last", async () => {
+    let finishOld: (text: string) => void = () => {};
+    let finishNew: (text: string) => void = () => {};
+    const reads = [
+      new Promise<string>((resolve) => { finishOld = resolve; }),
+      new Promise<string>((resolve) => { finishNew = resolve; })
+    ];
+    const { view, button } = sameAsNowFixture(() => reads.shift() as Promise<string>);
+    const older = refresh(view);
+    const newer = refresh(view);
+    finishNew("edited text\n");
+    await newer;
+    expect(button.disabled).toBe(false);
+    finishOld("same text\n");
+    await older;
+    expect(button.disabled).toBe(false);
+    expect(button.text).not.toBe("Same as now");
   });
 
   it("drops a pending check when the compare changes", async () => {

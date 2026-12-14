@@ -193,6 +193,8 @@ export class GitHistoryDetailView extends ItemView {
   private narrowLayout = false;
   private resizeObserver: ResizeObserver | null = null;
   private modifyTimer: number | null = null;
+  /** Counts save checks so a slow read of an older save cannot overwrite a newer one. */
+  private sameAsNowCheck = 0;
   /** The note's text as last saved, read after a save; null until a save is seen after the compare loaded. */
   private liveWorkingContent: string | null = null;
   private restoreButton: HTMLButtonElement | null = null;
@@ -321,13 +323,14 @@ export class GitHistoryDetailView extends ItemView {
     const request = this.request;
     const file = this.file;
     if (!file || !this.comparesWithWorkingCopy()) return;
+    const check = ++this.sameAsNowCheck;
     let content: string;
     try {
       content = await this.app.vault.read(file);
     } catch {
       return;
     }
-    if (this.request !== request || this.file !== file) return;
+    if (this.request !== request || this.file !== file || check !== this.sameAsNowCheck) return;
     this.liveWorkingContent = content;
     this.syncRestoreButton();
   }
@@ -758,7 +761,11 @@ export class GitHistoryDetailView extends ItemView {
       cls: "git-note-history-version-title",
       text: milestones[0]?.label ?? versionTitle(reference)
     });
-    chooserText.createSpan({ cls: "git-note-history-version-meta", text: versionMeta(reference) });
+    chooserText.createSpan({
+      cls: "git-note-history-version-meta",
+      text: versionMeta(reference),
+      attr: reference.kind === "commit" ? { title: reference.commit.hash } : {}
+    });
     const chooserIcon = chooser.createSpan({ cls: "git-note-history-version-chooser-icon" });
     setIcon(chooserIcon, "chevrons-up-down");
     chooser.addEventListener("click", () => this.openVersionPicker(side));

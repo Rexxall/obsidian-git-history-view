@@ -1422,6 +1422,13 @@ button.git-note-history-milestone-badge:hover {
   font-weight: var(--font-medium);
 }
 
+/* Hash, time and line counts stay inside the chooser instead of running under the bridge. */
+.git-note-history-version-chooser .git-note-history-version-meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .git-note-history-version-chooser-icon {
   display: inline-grid;
   color: var(--gnh-faint);
@@ -2062,17 +2069,18 @@ button.git-note-history-milestone-badge:hover {
 }
 
 .git-note-history-preview-role {
+  flex: none;
   color: var(--gnh-faint);
   font-size: var(--font-ui-smaller);
   letter-spacing: 0.04em;
   text-transform: uppercase;
+  white-space: nowrap;
 }
 
+/* Title over meta on both sides, so the two panes start their text on the same line. */
 .git-note-history-preview-identity {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--size-4-2);
+  display: grid;
+  gap: 2px;
   min-width: 0;
 }
 
