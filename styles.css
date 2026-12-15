@@ -23,11 +23,13 @@
 
   /* Content layer: always solid */
   --ap-page: var(--background-primary);
-  --ap-group: color-mix(in srgb, var(--text-normal) 4%, var(--background-primary));
-  --ap-fill: color-mix(in srgb, var(--text-normal) 7%, transparent);
+  /* Group fill, plain fill, separators and hairlines come from the theme's own surface and border
+     variables, so a borderless theme stays borderless */
+  --ap-group: var(--background-secondary);
+  --ap-fill: var(--background-modifier-hover);
   --ap-fill-strong: color-mix(in srgb, var(--text-normal) 12%, transparent);
-  --ap-sep: color-mix(in srgb, var(--text-normal) 10%, transparent);
-  --ap-hair: 0 0 0 0.5px color-mix(in srgb, var(--text-normal) 14%, transparent);
+  --ap-sep: var(--background-modifier-border);
+  --ap-hair: 0 0 0 0.5px var(--background-modifier-border);
 
   /* Functional layer: glass. Regular for bars, sheets, popovers; thin only over images. */
   --ap-glass: color-mix(in srgb, var(--background-primary) 68%, transparent);
@@ -9427,6 +9429,12 @@ button.git-note-history-graph-machine-relation:hover {
 .ap .git-note-history-detail-heading > div:first-child {
   font: var(--ap-title-2);
   letter-spacing: -0.01em;
+}
+
+/* The note's name is set in the theme's title face, as it is above the note itself */
+.ap .git-note-history-detail-heading h3 {
+  font-family: var(--inline-title-font, var(--ap-font));
+  font-weight: var(--inline-title-weight, 600);
 }
 
 .ap .git-note-history-version-card {

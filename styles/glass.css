@@ -414,6 +414,12 @@
   letter-spacing: -0.01em;
 }
 
+/* The note's name is set in the theme's title face, as it is above the note itself */
+.ap .git-note-history-detail-heading h3 {
+  font-family: var(--inline-title-font, var(--ap-font));
+  font-weight: var(--inline-title-weight, 600);
+}
+
 .ap .git-note-history-version-card {
   border: 0;
   border-radius: var(--ap-r-group);
