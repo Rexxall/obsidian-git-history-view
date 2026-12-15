@@ -1508,8 +1508,9 @@ export class GitHistoryDetailView extends ItemView {
     }
 
     const document = reader.createDiv({
-      cls: "git-note-history-reader-document markdown-preview-view"
+      cls: "git-note-history-reader-document markdown-preview-view markdown-rendered"
     });
+    this.applyNoteClasses(document);
     for (const section of sections) this.renderRenderedSection(document, section);
   }
 
@@ -1553,6 +1554,19 @@ export class GitHistoryDetailView extends ItemView {
       this.file?.path ?? this.request.filePath,
       this
     );
+  }
+
+  /** Give a rendered copy the note's own cssclasses, so the theme styles it as it styles the note. */
+  private applyNoteClasses(element: HTMLElement): void {
+    const path = this.file?.path ?? this.request?.filePath;
+    const file = path ? this.app.vault.getAbstractFileByPath(path) : null;
+    if (!(file instanceof TFile)) return;
+    const frontmatter = this.app.metadataCache.getFileCache(file)?.frontmatter;
+    for (const key of ["cssclasses", "cssclass"]) {
+      const value: unknown = frontmatter?.[key];
+      const names = Array.isArray(value) ? value : typeof value === "string" ? value.split(/[\s,]+/) : [];
+      for (const name of names) if (typeof name === "string" && /^[\w-]+$/.test(name)) element.addClass(name);
+    }
   }
 
   private renderPreview(container: HTMLElement): void {
@@ -1607,8 +1621,9 @@ export class GitHistoryDetailView extends ItemView {
     });
     identity.createSpan({ cls: "git-note-history-preview-meta", text: versionMeta(reference) });
     const body = pane.createDiv({
-      cls: "git-note-history-preview-document markdown-preview-view"
+      cls: "git-note-history-preview-document markdown-preview-view markdown-rendered"
     });
+    this.applyNoteClasses(body);
     void MarkdownRenderer.render(
       this.app,
       content,
