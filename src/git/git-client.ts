@@ -848,9 +848,9 @@ export class GitClient {
     return this.runGit(repositoryRoot, ["show", `${commitHash}:${historicalPath}`]);
   }
 
-  /** The note as last committed, merges included (the note's log leaves merges out). */
-  async getHeadContent(repositoryRoot: string, repositoryPath: string): Promise<string> {
-    return this.runGit(repositoryRoot, ["show", `HEAD:${repositoryPath}`]);
+  /** The last commit, whichever files it touched (a note's log leaves merges out). */
+  async getHeadHash(repositoryRoot: string): Promise<string> {
+    return (await this.runGit(repositoryRoot, ["rev-parse", "--verify", "HEAD"])).trim();
   }
 
   async readReviewGitNote(repositoryRoot: string, commitHash: string): Promise<string> {

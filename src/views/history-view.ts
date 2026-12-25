@@ -199,9 +199,10 @@ export class GitNoteHistoryView extends ItemView {
   private readonly commitContents = new Map<string, string>();
   private readonly contentSearchMatches = new Map<string, HistoricalContentMatch>();
   private readonly contentSearchReadable = new Set<string>();
-  /** Whether the searched text is in versions outside the log that listed ones were made from, and in the last commit. */
-  private readonly contentSearchBases = new Map<string, ContentPresenceState>();
-  private contentSearchHead: ContentPresenceState = "unknown";
+  /** Versions outside the log that a search needs (merges that listed ones were made from, the last commit), by hash. */
+  private readonly contentSearchBases = new Map<string, { path: string; content: string; match: HistoricalContentMatch | null }>();
+  /** The version that stands for the last commit: a listed one with the same text, or the commit itself. */
+  private contentSearchHead: string | null = null;
   private contentSearchTimer: number | null = null;
   private contentSearchGeneration = 0;
   private contentSearchLoading = false;
@@ -888,7 +889,7 @@ export class GitNoteHistoryView extends ItemView {
       this.contentSearchMatches.clear();
       this.contentSearchReadable.clear();
       this.contentSearchBases.clear();
-      this.contentSearchHead = "unknown";
+      this.contentSearchHead = null;
     }
   }
 
@@ -900,7 +901,7 @@ export class GitNoteHistoryView extends ItemView {
     this.contentSearchMatches.clear();
     this.contentSearchReadable.clear();
     this.contentSearchBases.clear();
-    this.contentSearchHead = "unknown";
+    this.contentSearchHead = null;
     this.contentSearchScanned = 0;
     this.contentSearchTotal = this.history?.commits.length ?? 0;
     this.contentSearchFailed = 0;
@@ -970,29 +971,45 @@ export class GitNoteHistoryView extends ItemView {
    */
   private async readSearchLineage(history: GitFileHistory, query: string, isCurrent: () => boolean): Promise<void> {
     const root = history.context.repositoryRoot;
-    const state = (content: string | null | undefined): ContentPresenceState =>
-      typeof content !== "string" ? "unknown" : historicalContentMatch(content, query) ? "present" : "absent";
+    const add = (hash: string, path: string, content: string): void => {
+      this.contentSearchBases.set(hash, { path, content, match: historicalContentMatch(content, query) });
+    };
+    const read = async (hash: string, path: string): Promise<string | null> => {
+      const key = versionContentKey(hash, path);
+      const content = this.baseContents.get(key) ?? await this.plugin.gitClient.getFileContent(root, hash, path).catch(() => null);
+      if (typeof content !== "string") return null;
+      if (this.history === history) this.baseContents.set(key, content);
+      return content;
+    };
     const headPath = history.workingRename?.originalPath ?? history.context.repositoryRelativePath;
-    const head = await this.plugin.gitClient.getHeadContent(root, headPath).catch(() => null);
+    const head = await this.plugin.gitClient.getHeadHash(root).catch(() => null);
+    const headContent = head ? await read(head, headPath) : null;
     if (!isCurrent()) return;
-    this.contentSearchHead = state(head);
+    if (head && headContent !== null) {
+      const listed = history.commits.find((commit) => this.commitContents.get(commit.hash) === headContent);
+      if (!listed) add(head, headPath, headContent);
+      this.contentSearchHead = listed?.hash ?? head;
+    }
     const bases = new Map<string, { hash: string; path: string }>();
     for (const commit of history.commits) {
       const base = excerptBase(history.commits, commit, history.hasMoreHistory);
       if (base?.kind === "version" && !base.commit) bases.set(versionContentKey(base.hash, base.path), base);
     }
-    const list = [...bases];
+    const list = [...bases.values()];
     for (let index = 0; index < list.length; index += 8) {
       const batch = list.slice(index, index + 8);
-      const contents = await Promise.all(batch.map(async ([key, base]) =>
-        this.baseContents.get(key) ?? await this.plugin.gitClient.getFileContent(root, base.hash, base.path).catch(() => null)));
+      const contents = await Promise.all(batch.map((base) => read(base.hash, base.path)));
       if (!isCurrent()) return;
-      batch.forEach(([key], offset) => {
+      batch.forEach((base, offset) => {
         const content = contents[offset];
-        if (typeof content === "string") this.baseContents.set(key, content);
-        this.contentSearchBases.set(key, state(content));
+        if (typeof content === "string") add(base.hash, base.path, content);
       });
     }
+  }
+
+  /** The note's text at a version of the trail, when it was read. */
+  private trailText(key: string): string | undefined {
+    return this.commitContents.get(key) ?? this.contentSearchBases.get(key)?.content;
   }
 
   private currentContentMatch(): HistoricalContentMatch | null {
@@ -1003,23 +1020,24 @@ export class GitNoteHistoryView extends ItemView {
   private contentLifecycle(): ContentLifecycle | null {
     if (!this.history || this.query.length < 2 || this.contentSearchLoading) return null;
     const history = this.history;
-    const stateOf = (commit: GitCommitVersion): ContentPresenceState => this.contentSearchMatches.has(commit.hash)
-      ? "present"
-      : this.contentSearchReadable.has(commit.hash) ? "absent" : "unknown";
+    const stateOf = (hash: string): ContentPresenceState => {
+      if (this.contentSearchMatches.has(hash)) return "present";
+      if (this.contentSearchReadable.has(hash)) return "absent";
+      const outside = this.contentSearchBases.get(hash);
+      return !outside ? "unknown" : outside.match ? "present" : "absent";
+    };
     const baseOf = (commit: GitCommitVersion): ContentLifecycleVersion["base"] => {
       const base = excerptBase(history.commits, commit, history.hasMoreHistory);
       if (base?.kind === "root") return null;
       if (!base) return { state: "unknown" };
-      return base.commit
-        ? { key: base.commit.hash, state: stateOf(base.commit) }
-        : { state: this.contentSearchBases.get(versionContentKey(base.hash, base.path)) ?? "unknown" };
+      return { key: base.hash, state: stateOf(base.hash) };
     };
     const versions: ContentLifecycleVersion[] = [...history.commits].reverse()
-      .map((commit) => ({ key: commit.hash, state: stateOf(commit), base: baseOf(commit) }));
+      .map((commit) => ({ key: commit.hash, state: stateOf(commit.hash), base: baseOf(commit) }));
     versions.push({
       key: "working",
       state: this.currentContentMatch() ? "present" : "absent",
-      base: { state: this.contentSearchHead }
+      base: this.contentSearchHead ? { key: this.contentSearchHead, state: stateOf(this.contentSearchHead) } : { state: "unknown" }
     });
     return buildContentLifecycle(versions);
   }
@@ -1038,11 +1056,22 @@ export class GitNoteHistoryView extends ItemView {
   }
 
   private async openVersionPair(baseKey: string, targetKey: string): Promise<void> {
-    this.pendingChange = null;
+    const pending = Symbol();
+    this.pendingChange = pending;
     if (!this.targetFile || !this.history) return;
-    const base = this.versionReferenceForKey(baseKey);
-    const target = this.versionReferenceForKey(targetKey);
-    if (!base || !target) return;
+    const history = this.history;
+    const reference = async (key: string): Promise<VersionReference | null> => {
+      const listed = this.versionReferenceForKey(key);
+      if (listed) return listed;
+      const outside = this.contentSearchBases.get(key);
+      if (!outside) return null;
+      const commit = await this.plugin.gitClient
+        .getCommitVersion(history.context.repositoryRoot, key, outside.path).catch(() => null);
+      return commit ? { kind: "commit", commit } : null;
+    };
+    const base = await reference(baseKey);
+    const target = await reference(targetKey);
+    if (!base || !target || !this.targetFile || this.history !== history || this.pendingChange !== pending) return;
     await this.plugin.openDetail({
       filePath: this.targetFile.path,
       repositoryRoot: this.history.context.repositoryRoot,
@@ -1110,7 +1139,7 @@ export class GitNoteHistoryView extends ItemView {
     }
     // The text is gone now: put just that paragraph back where it was, after a preview, with undo.
     // Only text in the note's body is put back; a match only in properties is not a paragraph.
-    const lastMatch = this.contentSearchMatches.get(lastKey);
+    const lastMatch = this.contentSearchMatches.get(lastKey) ?? this.contentSearchBases.get(lastKey)?.match;
     const bodyHasItNow = this.currentContentMatch()?.scope === "body";
     if (lastKey !== "working" && lastMatch?.scope === "body" && !bodyHasItNow) {
       const putBack = iconButton(actions, tr("放回所在段落", "Restore this paragraph"), "undo-2", "is-tinted");
@@ -1130,10 +1159,12 @@ export class GitNoteHistoryView extends ItemView {
   private async putBackFromTrail(lastKey: string): Promise<void> {
     const file = this.targetFile;
     const history = this.history;
-    const commit = history?.commits.find((candidate) => candidate.hash === lastKey);
-    if (!file || !history || !commit) return;
+    const listed = history?.commits.find((candidate) => candidate.hash === lastKey);
+    const outside = this.contentSearchBases.get(lastKey);
+    if (!file || !history || (!listed && !outside)) return;
+    const commit = listed ?? { hash: lastKey, historicalPath: outside!.path, shortHash: lastKey.slice(0, 7), subject: "" };
     const query = this.query;
-    let lastVersion = this.commitContents.get(commit.hash);
+    let lastVersion = this.trailText(lastKey);
     try {
       lastVersion ??= await this.plugin.gitClient.getFileContent(history.context.repositoryRoot, commit.hash, commit.historicalPath);
     } catch (error) {
@@ -1152,7 +1183,7 @@ export class GitNoteHistoryView extends ItemView {
       return;
     }
     const { plan } = result;
-    const sourceLabel = `${commit.shortHash} · ${commit.subject || tr("无提交说明", "No commit message")}`;
+    const sourceLabel = listed ? `${commit.shortHash} · ${commit.subject || tr("无提交说明", "No commit message")}` : commit.shortHash;
     const label = tr("放回删掉的一段", "Put back a deleted paragraph");
     new RestorePreviewModal(this.app, {
       file,

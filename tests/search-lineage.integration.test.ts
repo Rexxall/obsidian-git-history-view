@@ -26,6 +26,8 @@ interface Internals {
   searchHistoricalContent: (query: string, generation: number) => Promise<void>;
   contentLifecycle: () => ContentLifecycle | null;
   openEffectiveGroupComparison: (group: EffectiveVersionGroup) => Promise<void>;
+  trailText: (key: string) => string | undefined;
+  openVersionPair: (baseKey: string, targetKey: string) => Promise<void>;
   selectedTimelineCommit: () => GitCommitVersion | undefined;
 }
 
@@ -61,7 +63,7 @@ function notebook() {
     Object.assign(view, {
       history, targetFile: note, currentContent: read(), query, contentSearchGeneration: 1, contentSearchLoading: true,
       commitContents: contents, baseContents: new Map(), unreadableVersions: new Set(), contentSearchMatches: new Map(),
-      contentSearchReadable: new Set(), contentSearchBases: new Map(), contentSearchHead: "unknown", contentSearchScanned: 0, contentSearchFailed: 0,
+      contentSearchReadable: new Set(), contentSearchBases: new Map(), contentSearchHead: null, contentSearchScanned: 0, contentSearchFailed: 0,
       effectiveGroups: groups, showRawCommits: false, showNamedMilestonesOnly: false, selectedIndex: 0,
       render: vi.fn(), plugin: { gitClient: client, settings, openDetail, getFileReviewState: () => ({}) }
     });
@@ -119,6 +121,34 @@ describe("who deleted it, with two devices", () => {
     expect(subject(trail.removedByKey)).toBe("phone deletes");
     expect(subject(trail.lastPresenceKey)).toBe("base");
     expect(trail.lostInMerge).toBe(false);
+  });
+
+  it("puts back the wording the merge kept, not the other branch's", async () => {
+    const { git, write, commit, search, wait } = notebook();
+    commit("top\n\nend\n", "base");
+    git("branch", "phone");
+    commit("top\n\nthe lamp is lit, door shut\n\nend\n", "laptop");
+    git("switch", "-q", "phone");
+    commit("top\n\nthe lamp is lit, door open\n\nend\n", "phone");
+    git("switch", "-q", "main");
+    wait();
+    try { git("merge", "-q", "phone"); } catch { /* the conflict */ }
+    write("top\n\nthe lamp is lit, door shut\n\nend, merged\n");
+    git("add", ".");
+    git("commit", "-qm", "merge");
+    const merge = git("rev-parse", "HEAD").trim();
+    const last = async (): Promise<string | undefined> => {
+      const { view, trail } = await search("lamp is lit");
+      expect(trail.lastPresenceKey).toBe(merge);
+      return view.trailText(merge);
+    };
+    write("top\n\nend, merged\n");
+    expect(await last()).toContain("door shut");
+    commit("top\n\nend, merged\n", "deletes");
+    expect(await last()).toContain("door shut");
+    const { view, trail, sides } = await search("lamp is lit");
+    await view.openVersionPair(trail.lastPresenceKey!, "working");
+    expect((await sides())[0]).toContain("door shut");
   });
 
   it("says a merge lost it, not the working copy", async () => {

@@ -14,8 +14,8 @@ export interface ContentLifecycleVersion {
   key: string;
   state: ContentPresenceState;
   /**
-   * The version it was made from: null for the first one, without `key` when that version is not in
-   * the list (a merge). Left out, the version before it in the list is meant.
+   * The version it was made from: null for the first one. Its key may be missing from the list
+   * (a merge). Left out, the version before it in the list is meant.
    */
   base?: { key?: string; state: ContentPresenceState } | null | undefined;
 }
@@ -139,7 +139,7 @@ export function buildContentLifecycle(
         spans.push(span);
       }
       // Added again, or still there in a merge, after the deletion seen last: that one was not the end of it.
-      if (!from || !base?.key) removal = undefined;
+      if (!from || !base?.key || !byKey.has(base.key)) removal = undefined;
       spanOf.set(version.key, span);
       newestSpan = span;
     } else if (from) {
