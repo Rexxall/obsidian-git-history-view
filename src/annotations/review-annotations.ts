@@ -120,9 +120,14 @@ export function locateReviewAnnotation(
     return { annotation, relocated: false, unresolved: false };
   }
   const blocks = extractMarkdownBlocks(content);
-  const exact = blocks.find(
+  const same = blocks.filter(
     (block) => contentFingerprint(block.content) === annotation.block?.fingerprint
   );
+  // The same text can stand in several places; the one under the same heading is meant.
+  const heading = annotation.block.headingPath.join("\n");
+  const exact = same.find((block) => block.startLine === annotation.block?.startLine && block.headingPath.join("\n") === heading)
+    ?? same.find((block) => block.headingPath.join("\n") === heading)
+    ?? same[0];
   if (exact) {
     const currentBlock = annotationBlockAnchor(exact);
     return {

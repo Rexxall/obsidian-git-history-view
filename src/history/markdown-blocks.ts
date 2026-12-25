@@ -14,9 +14,7 @@ export interface MarkdownBlockMatch {
 function stripMarkdown(value: string): string {
   return value
     .toLocaleLowerCase()
-    .replace(/```[\s\S]*?```/g, " ")
-    .replace(/!?\[\[([^\]|#]+)(?:#[^\]|]+)?(?:\|[^\]]+)?\]\]/g, "$1")
-    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    .replace(/^[ \t]*(?:```|~~~).*$/gm, " ")
     .replace(/^[\s>*#\-+\d.)[\]xX_`~]+/gm, "")
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
@@ -33,7 +31,6 @@ function tokens(value: string): Set<string> {
 }
 
 function jaccard(left: Set<string>, right: Set<string>): number {
-  if (left.size === 0 && right.size === 0) return 1;
   let intersection = 0;
   for (const value of left) if (right.has(value)) intersection += 1;
   const union = left.size + right.size - intersection;
@@ -109,29 +106,40 @@ export function findBlockAtLines(content: string, startLine: number, endLine: nu
   return blocks.find((block) => block.startLine <= end && block.endLine >= start) ?? null;
 }
 
+/**
+ * The block of an older version that is most likely this one. A score of 1 means the very same text.
+ * Among equal texts the one under the same heading wins; between different texts that are equally
+ * similar there is no telling, so none is returned.
+ */
 export function findBestMatchingBlock(
   source: Pick<MarkdownBlock, "content" | "headingPath" | "kind">,
   historicalContent: string
 ): MarkdownBlockMatch | null {
-  const sourceNormalized = stripMarkdown(source.content);
-  const sourceTokens = tokens(source.content);
+  const plain = (value: string): string => value.replace(/\r\n/g, "\n").replace(/\n+$/, "");
+  const sourceText = plain(source.content);
+  const sourceTokens = tokens(sourceText);
   const sourceHeading = source.headingPath.join(" / ").toLocaleLowerCase();
-  let best: MarkdownBlockMatch | null = null;
+  let best: (MarkdownBlockMatch & { rank: number }) | null = null;
+  let tied = false;
 
   for (const block of extractMarkdownBlocks(historicalContent)) {
-    const candidateNormalized = stripMarkdown(block.content);
-    let score = sourceNormalized && sourceNormalized === candidateNormalized
-      ? 1
-      : jaccard(sourceTokens, tokens(block.content));
-    if (block.kind === source.kind) score += 0.05;
+    const same = plain(block.content) === sourceText;
+    const similarity = same ? 1 : jaccard(sourceTokens, tokens(block.content));
+    if (similarity === 0) continue;
+    let context = block.kind === source.kind ? 0.05 : 0;
     const candidateHeading = block.headingPath.join(" / ").toLocaleLowerCase();
-    if (sourceHeading && candidateHeading === sourceHeading) score += 0.12;
-    else if (sourceHeading && candidateHeading && sourceHeading.split(" / ").at(-1) === candidateHeading.split(" / ").at(-1)) score += 0.06;
-    score = Math.min(1, score);
-    if (!best || score > best.score) best = { block, score };
+    if (candidateHeading === sourceHeading) context += 0.12;
+    else if (sourceHeading && candidateHeading && sourceHeading.split(" / ").at(-1) === candidateHeading.split(" / ").at(-1)) context += 0.06;
+    const rank = (same ? 2 : similarity) + context;
+    if (best && rank === best.rank) {
+      tied ||= plain(best.block.content) !== plain(block.content);
+    } else if (!best || rank > best.rank) {
+      best = { block, score: same ? 1 : Math.min(0.99, similarity + context * (1 - similarity)), rank };
+      tied = false;
+    }
   }
 
-  return best && best.score >= 0.16 ? best : null;
+  return best && !tied && best.score >= 0.16 ? { block: best.block, score: best.score } : null;
 }
 
 export function replaceMarkdownBlock(
