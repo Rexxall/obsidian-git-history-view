@@ -75,8 +75,10 @@ export class GitConflictResolverView extends ItemView {
     try {
       const versions = await this.plugin.gitClient.getConflictVersions(this.file);
       if (generation !== this.generation) return;
+      const document = parseConflictDocument(versions.working, versions);
+      this.keepChoices(versions, document);
       this.versions = versions;
-      this.document = parseConflictDocument(versions.working);
+      this.document = document;
     } catch (error) {
       if (generation !== this.generation) return;
       this.versions = null;
@@ -88,6 +90,27 @@ export class GitConflictResolverView extends ItemView {
         this.render();
       }
     }
+  }
+
+  /**
+   * Choices are kept by conflict, not by number: fixing one by hand renumbers the rest. A choice
+   * survives a reload only when its conflict is still there, word for word, and cannot be confused.
+   */
+  private keepChoices(versions: GitConflictVersions, document: ParsedConflictDocument): void {
+    const before = this.document;
+    const choice = this.wholeFileChoice;
+    if (choice && (this.versions?.working !== versions.working || this.versions[choice] !== versions[choice])) {
+      this.wholeFileChoice = null;
+    }
+    if (!before || this.versions?.working === versions.working) return;
+    const kept = new Map<number, ConflictChoice>();
+    for (const hunk of before.hunks) {
+      const chosen = this.choices.get(hunk.id);
+      const same = document.hunks.filter((candidate) => candidate.raw === hunk.raw);
+      const unique = before.hunks.filter((candidate) => candidate.raw === hunk.raw).length === 1;
+      if (chosen && unique && same.length === 1) kept.set(same[0]!.id, chosen);
+    }
+    this.choices = kept;
   }
 
   private render(): void {
@@ -223,9 +246,14 @@ export class GitConflictResolverView extends ItemView {
 
   private renderWholeFileChoice(container: HTMLElement): void {
     const card = container.createDiv({ cls: "git-note-history-conflict-whole-choice" });
-    card.createEl("h4", { text: tr("没有检测到工作区冲突标记", "No conflict markers in the working copy") });
+    const unreadable = this.document?.unreadable === true;
+    card.createEl("h4", { text: unreadable
+      ? tr("分不清哪些是冲突标记", "Conflict markers cannot be told from the text")
+      : tr("没有检测到工作区冲突标记", "No conflict markers in the working copy") });
     card.createEl("p", {
-      text: tr("Git 索引仍报告冲突。可能是删除/新增冲突，或冲突标记已被手工清除；请选择要写入的完整版本。", "The Git index still reports a conflict. It may be a delete/add conflict, or the markers were removed by hand; choose the whole version to write.")
+      text: unreadable
+        ? tr("正文里有和 Git 冲突标记一样的行（比如 ======= 下划线标题），逐块选择可能丢字，所以没有拆开。可以整篇选一个版本，或者在笔记里手工处理后重新读取。", "The note has lines that look like Git's conflict markers (such as a title underlined with =======). Choosing block by block could lose text, so it was not split. Choose a whole version, or fix the note by hand and read it again.")
+        : tr("Git 索引仍报告冲突。可能是删除/新增冲突，或冲突标记已被手工清除；请选择要写入的完整版本。", "The Git index still reports a conflict. It may be a delete/add conflict, or the markers were removed by hand; choose the whole version to write.")
     });
     const actions = card.createDiv({ cls: "git-note-history-conflict-choice-row" });
     for (const [choice, label] of [
