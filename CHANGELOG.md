@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.15.2 — 2026-12-26
+
+- **Restore gives back the version you picked,** also after swapping the sides twice, with the working copy on either side, and when you click a group of versions.
+- **A slow answer from Git no longer replaces a newer comparison** or the note's latest saved version.
+- **The preview looks like the note:** each side is drawn with that version's own `cssclasses`.
+- Excerpts show text that only moved, and the new path when an image is replaced by another with the same name. What follows `?` in a local image link is not shown.
+- With reverts on parallel branches, a version is compared with the version of the note it was made from.
+- Version hashes stay short whatever your Git settings say, dialogs show keyboard focus again, and cards take their colours from your theme.
+
 ## 0.15.1 — 2026-12-11
 
 - **Deletions read as deletions.** A version that only removed lines now shows the line it removed, instead of a line it kept as if it were new. Each excerpt comes from a line-by-line comparison of the changed part, so a properties edit names only the properties that changed (*a, e*, not *a, b, c*).
