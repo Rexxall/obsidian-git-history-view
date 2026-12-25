@@ -21,6 +21,11 @@ describe("changeExcerpt", () => {
       .toMatchObject({ kind: "formatted", text: "Plot" });
   });
 
+  it("hides query parameters after a file name with brackets", () => {
+    expect(changeExcerpt("![Plot](./figure(1).png?token=old)", "![Plot](./figure(1).png?token=secret)"))
+      .toMatchObject({ kind: "formatted", text: "Plot" });
+  });
+
   it("shows a changed local image path without its query parameters", () => {
     expect(changeExcerpt("![Plot](./old.png)", "![Plot](./new.png?token=secret&size=2)"))
       .toMatchObject({ kind: "added", text: "./new.png" });

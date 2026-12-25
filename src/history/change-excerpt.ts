@@ -78,9 +78,15 @@ function embedName(target: string): string {
   return anchor.length > 0 ? `${name}#${anchor.join("#")}` : name;
 }
 
+/** The inside of a link's round brackets, with one level of brackets in it: `figure(1).png`. */
+const LINK_TARGET = String.raw`((?:[^()]|\([^()]*\))*)`;
+const EMBED = new RegExp(String.raw`!\[\[([^\]|]+)(?:\|[^\]]*)?\]\]|!\[[^\]]*\]\(${LINK_TARGET}\)`, "g");
+const IMAGE = new RegExp(String.raw`!\[([^\]]*)\]\(${LINK_TARGET}\)`, "g");
+const LINK = new RegExp(String.raw`\[([^\]]*)\]\(${LINK_TARGET}\)`, "g");
+
 /** Two different attachments can have the same visible name or alt text. */
 function attachmentTargets(line: string): string[] {
-  return Array.from(line.matchAll(/!\[\[([^\]|]+)(?:\|[^\]]*)?\]\]|!\[[^\]]*\]\(([^)]*)\)/g),
+  return Array.from(line.matchAll(EMBED),
     (match) => match[1]?.trim() ?? match[2]!.trim().split(/\s+["'(]/)[0]!.replace(/^<|>$/g, "").split("?")[0]!);
 }
 
@@ -95,10 +101,10 @@ function readableText(line: string): string {
     .replace(/^\[[ xX/-]\]\s+/, "")
     // An embedded file or image shows as its name when it has no alt text.
     .replace(/!\[\[([^\]|]+)(?:\|[^\]]*)?\]\]/g, (_match, target: string) => embedName(target))
-    .replace(/!\[([^\]]*)\]\(([^)]*)\)/g, (_match, alt: string, target: string) => alt.trim() || fileName(target))
+    .replace(IMAGE, (_match, alt: string, target: string) => alt.trim() || fileName(target))
     .replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, "$2")
     .replace(/\[\[([^\]]+)\]\]/g, "$1")
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(LINK, "$1")
     .replace(/(\*\*|__|==|~~)(.+?)\1/g, "$2")
     .replace(/`([^`]+)`/g, "$1")
     .replace(/\s+/g, " ")
