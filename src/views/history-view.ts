@@ -41,6 +41,8 @@ import {
   buildContentLifecycle,
   historicalContentMatch,
   type ContentLifecycle,
+  type ContentLifecycleVersion,
+  type ContentPresenceState,
   type HistoricalContentMatch
 } from "../history/content-search";
 import {
@@ -197,6 +199,9 @@ export class GitNoteHistoryView extends ItemView {
   private readonly commitContents = new Map<string, string>();
   private readonly contentSearchMatches = new Map<string, HistoricalContentMatch>();
   private readonly contentSearchReadable = new Set<string>();
+  /** Whether the searched text is in versions outside the log that listed ones were made from, and in the last commit. */
+  private readonly contentSearchBases = new Map<string, ContentPresenceState>();
+  private contentSearchHead: ContentPresenceState = "unknown";
   private contentSearchTimer: number | null = null;
   private contentSearchGeneration = 0;
   private contentSearchLoading = false;
@@ -719,7 +724,13 @@ export class GitNoteHistoryView extends ItemView {
       ? this.history.commits.filter(visible)
       : this.effectiveGroups
           .filter((group) => group.commits.some(visible))
-          .map((group) => group.representative);
+          .map((group) => this.searchHit(group) ?? group.representative);
+  }
+
+  /** The version of a merged row that has the searched text, when the row's newest version does not. */
+  private searchHit(group: EffectiveVersionGroup): GitCommitVersion | undefined {
+    if (this.contentSearchMatches.has(group.representative.hash)) return undefined;
+    return group.commits.find((commit) => this.contentSearchMatches.has(commit.hash));
   }
 
   private selectedTimelineCommit(): GitCommitVersion | undefined {
@@ -876,6 +887,8 @@ export class GitNoteHistoryView extends ItemView {
     if (clearResults) {
       this.contentSearchMatches.clear();
       this.contentSearchReadable.clear();
+      this.contentSearchBases.clear();
+      this.contentSearchHead = "unknown";
     }
   }
 
@@ -886,6 +899,8 @@ export class GitNoteHistoryView extends ItemView {
     const generation = this.contentSearchGeneration;
     this.contentSearchMatches.clear();
     this.contentSearchReadable.clear();
+    this.contentSearchBases.clear();
+    this.contentSearchHead = "unknown";
     this.contentSearchScanned = 0;
     this.contentSearchTotal = this.history?.commits.length ?? 0;
     this.contentSearchFailed = 0;
@@ -936,6 +951,10 @@ export class GitNoteHistoryView extends ItemView {
         || this.contentSearchScanned % 32 === 0
       ) this.render();
     }
+    if (this.contentSearchMatches.size > 0) {
+      await this.readSearchLineage(history, query, () =>
+        generation === this.contentSearchGeneration && history === this.history && query === this.query);
+    }
     if (
       generation !== this.contentSearchGeneration
       || history !== this.history
@@ -945,6 +964,37 @@ export class GitNoteHistoryView extends ItemView {
     this.render();
   }
 
+  /**
+   * The versions around the listed ones that say who added or deleted the text: the last commit, and
+   * versions the log leaves out (merges) that listed ones were made from.
+   */
+  private async readSearchLineage(history: GitFileHistory, query: string, isCurrent: () => boolean): Promise<void> {
+    const root = history.context.repositoryRoot;
+    const state = (content: string | null | undefined): ContentPresenceState =>
+      typeof content !== "string" ? "unknown" : historicalContentMatch(content, query) ? "present" : "absent";
+    const headPath = history.workingRename?.originalPath ?? history.context.repositoryRelativePath;
+    const head = await this.plugin.gitClient.getHeadContent(root, headPath).catch(() => null);
+    if (!isCurrent()) return;
+    this.contentSearchHead = state(head);
+    const bases = new Map<string, { hash: string; path: string }>();
+    for (const commit of history.commits) {
+      const base = excerptBase(history.commits, commit, history.hasMoreHistory);
+      if (base?.kind === "version" && !base.commit) bases.set(versionContentKey(base.hash, base.path), base);
+    }
+    const list = [...bases];
+    for (let index = 0; index < list.length; index += 8) {
+      const batch = list.slice(index, index + 8);
+      const contents = await Promise.all(batch.map(async ([key, base]) =>
+        this.baseContents.get(key) ?? await this.plugin.gitClient.getFileContent(root, base.hash, base.path).catch(() => null)));
+      if (!isCurrent()) return;
+      batch.forEach(([key], offset) => {
+        const content = contents[offset];
+        if (typeof content === "string") this.baseContents.set(key, content);
+        this.contentSearchBases.set(key, state(content));
+      });
+    }
+  }
+
   private currentContentMatch(): HistoricalContentMatch | null {
     if (this.query.length < 2) return null;
     return historicalContentMatch(this.currentContent, this.query);
@@ -952,17 +1002,24 @@ export class GitNoteHistoryView extends ItemView {
 
   private contentLifecycle(): ContentLifecycle | null {
     if (!this.history || this.query.length < 2 || this.contentSearchLoading) return null;
-    const versions = [...this.history.commits].reverse().map((commit) => ({
-      key: commit.hash,
-      state: this.contentSearchMatches.has(commit.hash)
-        ? "present" as const
-        : this.contentSearchReadable.has(commit.hash)
-          ? "absent" as const
-          : "unknown" as const
-    }));
+    const history = this.history;
+    const stateOf = (commit: GitCommitVersion): ContentPresenceState => this.contentSearchMatches.has(commit.hash)
+      ? "present"
+      : this.contentSearchReadable.has(commit.hash) ? "absent" : "unknown";
+    const baseOf = (commit: GitCommitVersion): ContentLifecycleVersion["base"] => {
+      const base = excerptBase(history.commits, commit, history.hasMoreHistory);
+      if (base?.kind === "root") return null;
+      if (!base) return { state: "unknown" };
+      return base.commit
+        ? { key: base.commit.hash, state: stateOf(base.commit) }
+        : { state: this.contentSearchBases.get(versionContentKey(base.hash, base.path)) ?? "unknown" };
+    };
+    const versions: ContentLifecycleVersion[] = [...history.commits].reverse()
+      .map((commit) => ({ key: commit.hash, state: stateOf(commit), base: baseOf(commit) }));
     versions.push({
       key: "working",
-      state: this.currentContentMatch() ? "present" : "absent"
+      state: this.currentContentMatch() ? "present" : "absent",
+      base: { state: this.contentSearchHead }
     });
     return buildContentLifecycle(versions);
   }
@@ -1000,7 +1057,8 @@ export class GitNoteHistoryView extends ItemView {
     const lifecycle = this.contentLifecycle();
     if (!lifecycle || lifecycle.spans.length === 0) return;
     const firstSpan = lifecycle.spans[0]!;
-    const lastSpan = lifecycle.spans.at(-1)!;
+    const lastKey = lifecycle.lastPresenceKey!;
+    const removedByKey = lifecycle.removedByKey;
     const card = container.createDiv({ cls: "git-note-history-content-lifecycle" });
     const heading = card.createDiv({ cls: "git-note-history-content-lifecycle-heading" });
     const title = heading.createDiv({ cls: "git-note-history-content-lifecycle-title" });
@@ -1027,9 +1085,12 @@ export class GitNoteHistoryView extends ItemView {
         "is-last"
       );
     }
-    if (lastSpan.removedByKey) addMilestone(tr("随后删除于", "Then deleted in"), lastSpan.removedByKey, "is-removed");
+    if (removedByKey) addMilestone(tr("随后删除于", "Then deleted in"), removedByKey, "is-removed");
 
     const notes: string[] = [];
+    if (lifecycle.lostInMerge) {
+      notes.push(tr("没有哪一版单独删它，是合并分支时没留下", "No single version deleted it; it was left out when branches were merged"));
+    }
     if (lifecycle.confirmedReappearances > 0) {
       notes.push(tr(`曾重新出现 ${lifecycle.confirmedReappearances} 次`, `Reappeared ${lifecycle.confirmedReappearances} times`));
     }
@@ -1049,16 +1110,19 @@ export class GitNoteHistoryView extends ItemView {
     }
     // The text is gone now: put just that paragraph back where it was, after a preview, with undo.
     // Only text in the note's body is put back; a match only in properties is not a paragraph.
-    const lastMatch = this.contentSearchMatches.get(lastSpan.lastKey);
+    const lastMatch = this.contentSearchMatches.get(lastKey);
     const bodyHasItNow = this.currentContentMatch()?.scope === "body";
-    if (lastSpan.lastKey !== "working" && lastMatch?.scope === "body" && !bodyHasItNow) {
+    if (lastKey !== "working" && lastMatch?.scope === "body" && !bodyHasItNow) {
       const putBack = iconButton(actions, tr("放回所在段落", "Restore this paragraph"), "undo-2", "is-tinted");
-      putBack.addEventListener("click", () => void this.putBackFromTrail(lastSpan.lastKey));
+      putBack.addEventListener("click", () => void this.putBackFromTrail(lastKey));
     }
-    if (lastSpan.removedByKey) {
+    if (removedByKey || lifecycle.lostInMerge) {
       const removed = iconButton(actions, tr("查看删除位置", "View where it was deleted"), "search-x");
       removed.addEventListener("click", () => {
-        void this.openVersionPair(lastSpan.lastKey, lastSpan.removedByKey!);
+        // A version made from a merge is compared with that merge, not with a version of one branch.
+        const deletedIn = this.history?.commits.find((commit) => commit.hash === removedByKey);
+        if (deletedIn) void this.openVersionChange(deletedIn, deletedIn);
+        else void this.openVersionPair(lastKey, "working");
       });
     }
   }
@@ -1573,7 +1637,9 @@ export class GitNoteHistoryView extends ItemView {
   }
 
   private async openEffectiveGroupComparison(group: EffectiveVersionGroup): Promise<void> {
-    await this.openVersionChange(group.representative, group.oldest);
+    // Text that came and went inside the row is on neither side of its net change: open the version found.
+    const hit = this.searchHit(group);
+    await this.openVersionChange(hit ?? group.representative, hit ?? group.oldest);
   }
 
   /**
@@ -1650,7 +1716,7 @@ export class GitNoteHistoryView extends ItemView {
     menu.addItem((item) => item
       .setTitle(tr("与当前工作区比较", "Compare with working copy"))
       .setIcon("file-diff")
-      .onClick(() => void this.openAgainstWorking(group.representative)));
+      .onClick(() => void this.openAgainstWorking(this.searchHit(group) ?? group.representative)));
     const checkpointHash = state.reviewCheckpoint?.commitHash;
     const checkpoint = checkpointHash
       ? this.history.commits.find((commit) => commit.hash === checkpointHash)

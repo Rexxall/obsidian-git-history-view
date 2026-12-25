@@ -13,6 +13,11 @@ export type ContentPresenceState = "present" | "absent" | "unknown";
 export interface ContentLifecycleVersion {
   key: string;
   state: ContentPresenceState;
+  /**
+   * The version it was made from: null for the first one, without `key` when that version is not in
+   * the list (a merge). Left out, the version before it in the list is meant.
+   */
+  base?: { key?: string; state: ContentPresenceState } | null | undefined;
 }
 
 export interface ContentPresenceSpan {
@@ -28,6 +33,10 @@ export interface ContentLifecycle {
   spans: ContentPresenceSpan[];
   firstAppearanceKey: string | undefined;
   lastPresenceKey: string | undefined;
+  /** The version that deleted what is gone now; undefined when that is not certain. */
+  removedByKey: string | undefined;
+  /** Gone, yet no version deleted it: it was left out when branches were merged. */
+  lostInMerge: boolean;
   currentPresent: boolean;
   confirmedReappearances: number;
   unknownVersions: number;
@@ -76,41 +85,85 @@ export function historicalContentSnippet(
   return historicalContentMatch(content, query, contextCharacters)?.snippet ?? null;
 }
 
+/**
+ * Follows a sentence through the versions, given oldest first with the current text last. Who added or
+ * deleted it is read from the version each one was made from, not from the one before it by date: with
+ * two devices those are often on different branches.
+ */
 export function buildContentLifecycle(
   versions: ContentLifecycleVersion[]
 ): ContentLifecycle {
   const spans: ContentPresenceSpan[] = [];
-  let index = 0;
-
-  while (index < versions.length) {
-    if (versions[index]?.state !== "present") {
-      index += 1;
-      continue;
+  const spanOf = new Map<string, ContentPresenceSpan>();
+  const byKey = new Map(versions.map((version, index) => [version.key, { version, index }]));
+  const baseOf = (index: number): { key?: string; state: ContentPresenceState } | null => {
+    const version = versions[index]!;
+    return version.base === undefined ? versions[index - 1] ?? null : version.base;
+  };
+  const hadItBefore = (index: number): boolean => {
+    // The current text comes from everything in the list.
+    if (index === versions.length - 1) return spans.length > 0;
+    const seen = new Set<string>();
+    for (let base = baseOf(index); base; ) {
+      if (base.state === "present") return true;
+      if (!base.key || seen.has(base.key)) return false;
+      seen.add(base.key);
+      const listed = byKey.get(base.key);
+      if (!listed) return false;
+      base = baseOf(listed.index);
     }
+    return false;
+  };
 
-    const firstIndex = index;
-    while (versions[index + 1]?.state === "present") index += 1;
-    const lastIndex = index;
-    const previous = versions[firstIndex - 1];
-    const next = versions[lastIndex + 1];
+  let newestSpan: ContentPresenceSpan | undefined;
+  let removal: { key: string; lastKey: string } | undefined;
+  let confirmedReappearances = 0;
+  versions.forEach((version, index) => {
+    const base = baseOf(index);
+    // A merge that had it got it from a listed version: the newest one that has it stands for it.
+    const from = base?.state === "present" ? (base.key ? spanOf.get(base.key) : undefined) ?? newestSpan : undefined;
+    if (version.state === "present") {
+      let span = from;
+      if (span) {
+        span.lastKey = version.key;
+      } else {
+        if (base?.state === "absent" && hadItBefore(index)) confirmedReappearances += 1;
+        span = {
+          firstKey: version.key,
+          lastKey: version.key,
+          introducedAfterKey: base?.state === "absent" ? base.key : undefined,
+          removedByKey: undefined,
+          uncertainStart: base?.state === "unknown",
+          uncertainEnd: false
+        };
+        spans.push(span);
+      }
+      // Added again, or still there in a merge, after the deletion seen last: that one was not the end of it.
+      if (!from || !base?.key) removal = undefined;
+      spanOf.set(version.key, span);
+      newestSpan = span;
+    } else if (from) {
+      if (version.state === "unknown") {
+        from.uncertainEnd = true;
+      } else {
+        from.removedByKey = version.key;
+        removal = { key: version.key, lastKey: base?.key ?? from.lastKey };
+      }
+    }
+  });
 
-    spans.push({
-      firstKey: versions[firstIndex]!.key,
-      lastKey: versions[lastIndex]!.key,
-      introducedAfterKey: previous?.state === "absent" ? previous.key : undefined,
-      removedByKey: next?.state === "absent" ? next.key : undefined,
-      uncertainStart: firstIndex > 0 && previous?.state === "unknown",
-      uncertainEnd: lastIndex < versions.length - 1 && next?.state === "unknown"
-    });
-    index += 1;
-  }
-
+  const currentPresent = versions.at(-1)?.state === "present";
+  const unknownVersions = versions.filter((version) => version.state === "unknown").length;
+  const allKnown = unknownVersions === 0 && versions.every((version) => version.base?.state !== "unknown");
+  if (currentPresent) removal = undefined;
   return {
     spans,
     firstAppearanceKey: spans[0]?.firstKey,
-    lastPresenceKey: spans.at(-1)?.lastKey,
-    currentPresent: versions.at(-1)?.state === "present",
-    confirmedReappearances: spans.slice(1).filter((span) => span.introducedAfterKey).length,
-    unknownVersions: versions.filter((version) => version.state === "unknown").length
+    lastPresenceKey: removal?.lastKey ?? newestSpan?.lastKey,
+    removedByKey: removal?.key,
+    lostInMerge: !currentPresent && spans.length > 0 && !removal && allKnown,
+    currentPresent,
+    confirmedReappearances,
+    unknownVersions
   };
 }

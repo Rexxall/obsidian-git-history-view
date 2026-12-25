@@ -848,6 +848,11 @@ export class GitClient {
     return this.runGit(repositoryRoot, ["show", `${commitHash}:${historicalPath}`]);
   }
 
+  /** The note as last committed, merges included (the note's log leaves merges out). */
+  async getHeadContent(repositoryRoot: string, repositoryPath: string): Promise<string> {
+    return this.runGit(repositoryRoot, ["show", `HEAD:${repositoryPath}`]);
+  }
+
   async readReviewGitNote(repositoryRoot: string, commitHash: string): Promise<string> {
     if (!/^[0-9a-f]{7,64}$/i.test(commitHash)) {
       throw new GitCommandError(tr("Git 提交哈希格式无效。", "Invalid Git commit hash."));
