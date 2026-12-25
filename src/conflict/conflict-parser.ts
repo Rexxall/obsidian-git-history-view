@@ -79,6 +79,16 @@ export function parseConflictDocument(content: string, sides?: ConflictSides): P
     const ancestors = positions(ANCESTOR);
     const dividers = positions(DIVIDER);
     const ends = positions(END);
+    // Git's own markers are in neither version. A block that is there whole is an example someone wrote.
+    const isText = sides && ends.some((end) => {
+      const block = lines.slice(start, end + 1).join("");
+      return isPartOf(block, sides.ours) || isPartOf(block, sides.theirs);
+    });
+    if (isText) {
+      textBuffer.push(line);
+      index += 1;
+      continue;
+    }
     const readings: Array<{ hunk: ConflictHunk; next: number }> = [];
     if ((ancestors.length + 1) * dividers.length * ends.length > MAX_READINGS) return unreadable;
     const text = (from: number, to: number): string => lines.slice(from, to).join("");

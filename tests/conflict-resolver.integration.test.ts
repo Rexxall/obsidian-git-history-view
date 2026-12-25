@@ -71,6 +71,14 @@ describe("conflicts whose text looks like Git's own markers", () => {
     }
   });
 
+  it("leaves an example of a conflict in the note's own text alone", () => {
+    const example = "```\n<<<<<<< HEAD\nexample one\n=======\nexample two\n>>>>>>> phone\n```\n\n";
+    const versions = conflict(example + base, `${example}Start\n\nlaptop\n\nEnd\n`, example + phone);
+    expect(parseConflictDocument(versions.working, versions).hunks).toHaveLength(1);
+    expect(resolve(versions, "ours")).toBe(versions.ours);
+    expect(resolve(versions, "theirs")).toBe(versions.theirs);
+  });
+
   it("keeps lines that hold a Unicode line separator", () => {
     const text = `Start\u2028same line\n\nmine\n`;
     const versions = conflict("Start\u2028same line\n\nold\n", text, "Start\u2028same line\n\nphone\n");
@@ -134,6 +142,17 @@ describe("a choice stays with its own conflict", () => {
     view.choices.set(1, "ours").set(2, "theirs");
     await view.loadConflict();
     expect([...view.choices]).toEqual([[1, "ours"], [2, "theirs"]]);
+  });
+
+  it("forgets a choice when Git's versions now split the same text differently", async () => {
+    const { view, versions } = resolver("<<<<<<< HEAD\nA\n=======\nB\n=======\nC\n>>>>>>> phone\n");
+    Object.assign(versions, { ours: "A\n", theirs: "B\n=======\nC\n" });
+    await view.setFile({});
+    view.choices.set(1, "ours");
+    expect(view.resolvedContent()).toBe("A\n");
+    Object.assign(versions, { ours: "A\n=======\nB\n", theirs: "C\n" });
+    await view.loadConflict();
+    expect([...view.choices]).toEqual([]);
   });
 
   it("forgets a whole-version choice when the note or that version changed", async () => {

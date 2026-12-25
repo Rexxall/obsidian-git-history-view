@@ -102,13 +102,21 @@ export class GitConflictResolverView extends ItemView {
     if (choice && (this.versions?.working !== versions.working || this.versions[choice] !== versions[choice])) {
       this.wholeFileChoice = null;
     }
-    if (!before || this.versions?.working === versions.working) return;
+    if (!before) return;
+    const isSame = (left: ConflictHunk, right: ConflictHunk | undefined): boolean => left.raw === right?.raw
+      && left.ours === right.ours && left.theirs === right.theirs && left.ancestor === right.ancestor;
+    const sameNote = this.versions?.working === versions.working && before.hunks.length === document.hunks.length;
     const kept = new Map<number, ConflictChoice>();
     for (const hunk of before.hunks) {
       const chosen = this.choices.get(hunk.id);
-      const same = document.hunks.filter((candidate) => candidate.raw === hunk.raw);
+      if (!chosen) continue;
+      if (sameNote) {
+        if (isSame(hunk, document.hunks[hunk.id - 1])) kept.set(hunk.id, chosen);
+        continue;
+      }
+      const same = document.hunks.filter((candidate) => isSame(hunk, candidate));
       const unique = before.hunks.filter((candidate) => candidate.raw === hunk.raw).length === 1;
-      if (chosen && unique && same.length === 1) kept.set(same[0]!.id, chosen);
+      if (unique && same.length === 1) kept.set(same[0]!.id, chosen);
     }
     this.choices = kept;
   }
