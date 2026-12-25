@@ -20,6 +20,16 @@ interface Block {
   kind: "heading" | "list" | "code" | "paragraph" | "blank";
 }
 
+const ENDS_BLANK = /\n[ \t]*\r?\n$/;
+
+/** Without a blank line between them, Markdown would read `next` as more of `block`. */
+function runsOn(block: Block, next: Block): boolean {
+  if (block.kind !== "paragraph" && block.kind !== "list") return false;
+  if (next.kind === "paragraph") return true;
+  // Only a list that starts at 1 can start right under a paragraph.
+  return block.kind === "paragraph" && next.kind === "list" && /^\s*(?!1[.)])\d+[.)]/.test(next.text);
+}
+
 /**
  * The body as Markdown blocks, each with the blank lines after it, so joining them gives the text
  * back exactly: a heading is one block, a list item one block, a fenced code block one block (blank
@@ -106,9 +116,16 @@ export function planPutBack(lastVersion: string, current: string, query: string)
     const previous = now[insertAt - 1];
     // A line without its line break (the end of the note) gets one before anything follows it.
     if (head && !head.endsWith("\n")) head += newline;
-    // Two paragraphs need a blank line between them, or they would read as one.
-    if (previous && previous.kind === "paragraph" && block.kind === "paragraph" && !/\n[ \t]*\r?\n$/.test(head)) head += newline;
-    if (!after) {
+    if (previous && head && runsOn(previous, block) && !ENDS_BLANK.test(head)) head += newline;
+    if (after) {
+      // The last block of the old version may end without a line break, and says nothing about the gap
+      // under it: list items stay together, anything else gets a blank line.
+      const next = now[insertAt]!;
+      if (!piece.endsWith("\n")) piece += newline;
+      const wasLast = !past.slice(index + 1).some((candidate) => candidate.kind !== "blank");
+      const apart = next.kind !== "blank" && (runsOn(block, next) || (wasLast && !(block.kind === "list" && next.kind === "list")));
+      if (apart && !ENDS_BLANK.test(piece)) piece += newline;
+    } else {
       // Last in the note: end the way the note ended (one line break, or none).
       piece = piece.replace(/(?:\r?\n[ \t]*)+$/, "") + (/\n$/.test(currentBody) ? newline : "");
     }

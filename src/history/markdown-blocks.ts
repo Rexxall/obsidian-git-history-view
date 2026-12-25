@@ -158,6 +158,8 @@ export function insertAfterMarkdownBlock(
   const lines = currentContent.replace(/\r\n/g, "\n").split("\n");
   if (hadTrailingNewline) lines.pop();
   const insertionLines = ["", ...insertion.replace(/\r\n/g, "\n").split("\n")];
+  // Text right under the block (after a code block, say) would join the inserted paragraph.
+  if (lines[block.endLine + 1]?.trim()) insertionLines.push("");
   lines.splice(block.endLine + 1, 0, ...insertionLines);
   return `${lines.join(newline)}${hadTrailingNewline ? newline : ""}`;
 }
