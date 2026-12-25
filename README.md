@@ -60,7 +60,7 @@ Something not working? [Copy a fix-it prompt](docs/troubleshooting.md) for your 
 - **Compare** any two versions: side by side, unified diff, rendered Markdown changes, two previews, or a structure view that understands properties, headings, lists, tasks, tables, callouts, code and wiki links. Changed words are marked inside each line, Chinese and Japanese included. A narrow pane switches to the unified diff by itself.
 - **Restore one part.** Bring back a paragraph, a change block, or several blocks collected from different versions, after a preview that shows the merged result and any links that would break.
 - **Safe writes.** Right before writing, the note is compared with what you saw; if it changed in between, the restore stops. Every restore can be undone (12 steps), and undo also stops if you have edited since.
-- **Conflict resolver** for Git merge conflicts in a note, three panes, writes only the working file.
+- **Conflict resolver** for Git merge conflicts in a note, three panes, writes only the working file. If a line of your text looks just like Git's conflict markers and the two cannot be told apart, it offers whole versions instead of splitting the note.
 - **Paragraph history** for the paragraph under the cursor, including versions where it was later deleted.
 - **Search old content** : find a sentence and see when it appeared and when it was removed. If the plugin can uniquely identify where the paragraph belongs, use *Restore this paragraph* to preview and restore it. A long search shows its progress, can be stopped, and offers to read further back, up to 1,000 versions.
 - **Status bar** : how long ago the active note was last committed, with a dot when it has uncommitted edits.
