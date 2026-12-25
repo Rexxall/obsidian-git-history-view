@@ -3055,7 +3055,7 @@ export default class GitNoteHistoryPlugin extends Plugin {
     baselineContent: string,
     item: RecoveryBasketItem
   ): Promise<RecoveryBasketState> {
-    return this.mutateRecoveryBaskets((baskets) => {
+    const added = await this.mutateRecoveryBaskets((baskets) => {
       const existing = baskets[file.path]
         ?? createRecoveryBasket(file.path, baselineContent);
       const next = appendRecoveryBasketItem(
@@ -3066,6 +3066,11 @@ export default class GitNoteHistoryPlugin extends Plugin {
       baskets[file.path] = next;
       return clonePlainData(next);
     });
+    // A basket page open in another tab shows the new item too.
+    for (const leaf of this.app.workspace.getLeavesOfType(GIT_RECOVERY_BASKET_VIEW_TYPE)) {
+      if (leaf.view instanceof GitRecoveryBasketView) void leaf.view.refresh();
+    }
+    return added;
   }
 
   async removeRecoveryBasketItem(

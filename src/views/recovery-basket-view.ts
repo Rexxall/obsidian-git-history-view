@@ -438,6 +438,14 @@ export class GitRecoveryBasketView extends ItemView {
     const file = this.file;
     const basket = this.basket;
     if (!file || !basket || !plan.canApply || this.actionInFlight) return;
+    // Items can be added from a compare while this page sits in another tab; the page may be out of date.
+    const isShownBasket = (stored: RecoveryBasketState | undefined): boolean =>
+      !!stored && stored.items.map((item) => item.id).join("\n") === basket.items.map((item) => item.id).join("\n");
+    if (!isShownBasket(this.plugin.getRecoveryBasket(file.path))) {
+      new Notice(tr("恢复篮子有变化，已重新载入。请看过新的预览再应用。", "The recovery basket changed and was loaded again. Check the new preview before applying."), 8000);
+      void this.refresh();
+      return;
+    }
     const sources = [...new Set(basket.items.map((item) => item.source.label))];
     new RestorePreviewModal(this.app, {
       file,
@@ -462,16 +470,17 @@ export class GitRecoveryBasketView extends ItemView {
           }
           const currentContent = await this.app.vault.read(latestFile);
           const latestPlan = buildRecoveryBasketPlan(latestBasket, currentContent);
-          if (!latestPlan.canApply) {
+          // Only what the preview showed is written.
+          if (!latestPlan.canApply || !isShownBasket(latestBasket) || latestPlan.targetContent !== plan.targetContent) {
             new Notice(tr("方案在确认前已经失效，请重新检查恢复篮子。", "The plan went out of date before you confirmed; check the recovery basket again."), 8000);
             await this.refresh();
             return;
           }
           const changed = await this.plugin.restoreService.restore(
             latestFile,
-            latestPlan.targetContent,
+            plan.targetContent,
             {
-              label: tr(`应用恢复篮子（${latestBasket.items.length} 项）`, `Apply recovery basket (${latestBasket.items.length} items)`),
+              label: tr(`应用恢复篮子（${basket.items.length} 项）`, `Apply recovery basket (${basket.items.length} items)`),
               sourceLabel: sources.join("；"),
               scope: "basket",
               expectedCurrentContent: currentContent
