@@ -18,7 +18,7 @@
 |---|---|
 | You remember a few words of something you wrote, and search finds nothing | Open that note and type them into the history sidebar. It shows when the text appeared and which commit removed it. |
 | Every commit is called `vault backup` | Each version row quotes a sentence it added or removed. |
-| You want one paragraph back, not the whole old file | **Restore this paragraph** puts it back where it was. You see the result before anything is written, and you can undo it. |
+| You want one paragraph back, not the whole old file | When the plugin can uniquely identify the original position, **Restore this paragraph** lets you preview the change and put the paragraph back. You can undo it afterward. |
 
 ## Start in three steps
 
@@ -62,7 +62,7 @@ Something not working? [Copy a fix-it prompt](docs/troubleshooting.md) for your 
 - **Safe writes.** Right before writing, the note is compared with what you saw; if it changed in between, the restore stops. Every restore can be undone (12 steps), and undo also stops if you have edited since.
 - **Conflict resolver** for Git merge conflicts in a note, three panes, writes only the working file.
 - **Paragraph history** for the paragraph under the cursor, including versions where it was later deleted.
-- **Search old content** : find a sentence that used to exist, see when it appeared and when it was removed, then *Restore this paragraph* puts it back in its old place after a preview. A long search shows its progress, can be stopped, and offers to read further back, up to 1,000 versions.
+- **Search old content** : find a sentence and see when it appeared and when it was removed. If the plugin can uniquely identify where the paragraph belongs, use *Restore this paragraph* to preview and restore it. A long search shows its progress, can be stopped, and offers to read further back, up to 1,000 versions.
 - **Status bar** : how long ago the active note was last committed, with a dot when it has uncommitted edits.
 - **Version links** : *Copy version link* in a version's menu; clicking the link later opens that version against the current note.
 

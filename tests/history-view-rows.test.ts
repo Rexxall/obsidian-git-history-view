@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { EffectiveVersionGroup, GitCommitVersion, GitFileHistory } from "../src/models";
-import { getLanguage, Notice } from "obsidian";
+import { getLanguage, Notice, TFile } from "obsidian";
 
 const preview = vi.hoisted(() => vi.fn());
 vi.mock("../src/ui/restore-preview-modal", () => ({
@@ -10,7 +10,7 @@ vi.mock("../src/ui/restore-preview-modal", () => ({
   }
 }));
 
-vi.mock("obsidian", () => ({
+vi.mock("obsidian", async () => ({
   App: class {},
   FuzzySuggestModal: class {},
   ItemView: class {},
@@ -25,6 +25,7 @@ vi.mock("obsidian", () => ({
   WorkspaceLeaf: class {},
   getLanguage: vi.fn(() => "en"),
   normalizePath: (value: string) => value,
+  parseYaml: (await import("./obsidian-runtime")).parseYaml,
   setIcon: vi.fn()
 }));
 
@@ -123,6 +124,10 @@ interface ViewInternals {
   renderCommitRow: (container: FakeElement, commit: GitCommitVersion, index: number, state: object) => void;
   openEffectiveGroupComparison: (group: EffectiveVersionGroup, index?: number, groups?: EffectiveVersionGroup[]) => Promise<void>;
   openAgainstWorking: (commit: GitCommitVersion) => Promise<void>;
+  restoreFromTimeline: (commit: GitCommitVersion) => Promise<void>;
+  openCommitPair: (base: GitCommitVersion, target: GitCommitVersion) => Promise<void>;
+  openVersionPair: (baseKey: string, targetKey: string) => Promise<void>;
+  openTimeMachinePosition: () => Promise<void>;
   openSelectedComparison: () => Promise<void>;
   compareSelection: Set<string>;
   setFile: (file: unknown) => Promise<void>;
@@ -363,6 +368,76 @@ describe("opening a timeline change", () => {
     expect(detail.request.base.commit).toBe(latest);
   });
 
+  it("restores the clicked version after swapping twice", async () => {
+    const detail = Object.create(GitHistoryDetailView.prototype);
+    const base = { kind: "commit", commit: commit("aaaaaaaa", "A") };
+    const target = { kind: "commit", commit: commit("bbbbbbbb", "B") };
+    Object.assign(detail, {
+      request: { base, target, restoreFromTarget: true },
+      file: { basename: "Note" }, baseContent: "A", targetContent: "B",
+      loadComparison: vi.fn(), app: { vault: { read: async () => "Working" } }
+    });
+    detail.swapVersions();
+    detail.swapVersions();
+    expect(detail.request).toMatchObject({ base, target });
+    await detail.confirmFullRestore();
+    expect(preview.mock.calls[0]?.[0]).toMatchObject({ targetContent: "B", sourceLabel: expect.stringContaining("bbbbbbb") });
+  });
+
+  it.each(["base", "target"])("restores the commit with the working copy on the %s side", async (side) => {
+    const detail = Object.create(GitHistoryDetailView.prototype);
+    const base = { kind: "commit", commit: commit("aaaaaaaa", "A") };
+    const target = { kind: "commit", commit: commit("bbbbbbbb", "B") };
+    const button = new FakeElement("button");
+    const historical = side === "base" ? target : base;
+    let working = "Working";
+    Object.assign(detail, {
+      request: { base, target, restoreFromTarget: true },
+      file: { basename: "Note" }, baseContent: "A", targetContent: "B",
+      restoreButton: button, sameAsNowCheck: 0, loadComparison: vi.fn(),
+      app: { vault: { read: async () => working } }
+    });
+    detail.setVersionReference(side, { kind: "working", label: "Working copy" });
+    detail[side + "Content"] = working;
+    detail.syncRestoreButton();
+    expect(button.disabled).toBe(false);
+    expect(button.textContent.trim()).toBe(`Restore to ${historical.commit.shortHash}`);
+    await detail.confirmFullRestore();
+    expect(preview.mock.calls[0]?.[0]).toMatchObject({
+      targetContent: historical.commit.subject, sourceLabel: expect.stringContaining(historical.commit.shortHash)
+    });
+    working = historical.commit.subject;
+    await detail.refreshSameAsNow();
+    expect(button.textContent.trim()).toBe("Same as now");
+    expect(button.disabled).toBe(true);
+  });
+
+  it("uses each preview version's own CSS classes, including Unicode names", () => {
+    const detail = Object.create(GitHistoryDetailView.prototype);
+    const container = new FakeElement("div");
+    const file = new TFile();
+    Object.assign(detail, {
+      request: {
+        filePath: "Note.md",
+        base: { kind: "commit", commit: commit("aaaaaaaa", "A") },
+        target: { kind: "commit", commit: commit("bbbbbbbb", "B") }
+      },
+      baseContent: "---\ncssclasses: [wide, 宽页]\n---\nA",
+      targetContent: "---\ncssclasses: [compact]\n---\nB",
+      app: {
+        vault: { getAbstractFileByPath: () => file },
+        metadataCache: { getFileCache: () => ({ frontmatter: { cssclasses: ["compact"] } }) }
+      }
+    });
+    detail.renderPreview(container);
+    const [left, right] = container.find("git-note-history-preview-document");
+    expect(left!.classes.has("wide")).toBe(true);
+    expect(left!.classes.has("宽页")).toBe(true);
+    expect(left!.classes.has("compact")).toBe(false);
+    expect(right!.classes.has("compact")).toBe(true);
+    expect(right!.classes.has("wide")).toBe(false);
+  });
+
   it("keeps the restore target when comparing with the previous version", () => {
     const [latest, previous, oldest] = [commit("cccccccc", "C"), commit("bbbbbbbb", "B"), commit("aaaaaaaa", "A")];
     const detail = Object.create(GitHistoryDetailView.prototype);
@@ -412,7 +487,7 @@ describe("opening a timeline change", () => {
     expect(create).toHaveBeenCalledWith("Note.git-bbbbbbb.md", "B");
   });
 
-  it.each(["working", "selected"])("ignores a late parent after a %s comparison", async (mode) => {
+  it.each(["working", "selected", "restore", "commit pair", "version pair", "time machine"])("ignores a late parent after a %s comparison", async (mode) => {
     const newer = commit("cccccccc", "Newer", { parentHashes: ["bbbbbbbb"] });
     const older = commit("bbbbbbbb", "Older", { parentHashes: ["aaaaaaaa"] });
     const { view, openDetail } = makeView([newer, older], {}, true);
@@ -422,6 +497,16 @@ describe("opening a timeline change", () => {
     const first = view.openEffectiveGroupComparison(group([older], "Older"));
     if (mode === "working") {
       await view.openAgainstWorking(older);
+    } else if (mode === "restore") {
+      await view.restoreFromTimeline(newer);
+      expect(openDetail).toHaveBeenCalledWith(expect.objectContaining({ base: { kind: "commit", commit: newer } }), { restore: true });
+    } else if (mode === "commit pair") {
+      await view.openCommitPair(older, newer);
+    } else if (mode === "version pair") {
+      await view.openVersionPair(older.hash, newer.hash);
+    } else if (mode === "time machine") {
+      Object.assign(view, { showRawCommits: true, timeMachinePosition: 1 });
+      await view.openTimeMachinePosition();
     } else {
       view.compareSelection = new Set([older.hash, newer.hash]);
       await view.openSelectedComparison();
@@ -429,6 +514,7 @@ describe("opening a timeline change", () => {
     finish(commit("aaaaaaaa", "Parent"));
     await first;
     expect(openDetail).toHaveBeenCalledOnce();
+    if (mode === "restore") return;
     expect(openDetail.mock.calls[0]![0]).toMatchObject({
       base: { commit: older }, target: mode === "working" ? { kind: "working" } : { commit: newer }
     });

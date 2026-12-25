@@ -81,7 +81,7 @@ function embedName(target: string): string {
 /** Two different attachments can have the same visible name or alt text. */
 function attachmentTargets(line: string): string[] {
   return Array.from(line.matchAll(/!\[\[([^\]|]+)(?:\|[^\]]*)?\]\]|!\[[^\]]*\]\(([^)]*)\)/g),
-    (match) => match[1]?.trim() ?? match[2]!.trim().split(/\s+["'(]/)[0]!.replace(/^<|>$/g, ""));
+    (match) => match[1]?.trim() ?? match[2]!.trim().split(/\s+["'(]/)[0]!.replace(/^<|>$/g, "").split("?")[0]!);
 }
 
 /** A line as a reader sees it, at full length. */

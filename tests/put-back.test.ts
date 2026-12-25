@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { planPutBack } from "../src/restore/put-back";
 
@@ -21,6 +22,18 @@ describe("put back one sentence", () => {
 
   it("does not guess when neither neighbour is in the note any more", () => {
     expect(planPutBack(last, "Something else entirely.\n", "one afternoon empty")).toEqual({ ok: false, reason: "no-place" });
+  });
+
+  it.each([
+    ["README.md", "Restore this paragraph", /uniquely|only one|single possible/i],
+    ["README_zh.md", "放回所在段落", /唯一|只有一处/],
+    ["README.ja.md", "Restore this paragraph", /一意|一つに|1 か所に/]
+  ] as const)("explains the placement limit in %s", (file, action, condition) => {
+    const edited = "I used to plan.\n\nThe plan changed.\n\nSunday was sunny.\n";
+    expect(planPutBack(last, edited, "one afternoon empty")).toEqual({ ok: false, reason: "no-place" });
+    const lines = readFileSync(file, "utf8").split("\n").filter((line) => /^[|-]/.test(line) && line.includes(action));
+    expect(lines.length).toBeGreaterThan(0);
+    for (const line of lines) expect(line).toMatch(condition);
   });
 
   it("says when the text is still there or was never in that version", () => {

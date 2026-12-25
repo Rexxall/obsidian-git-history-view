@@ -16,6 +16,16 @@ describe("changeExcerpt", () => {
       .toMatchObject({ kind: "formatted", text: "Plot" });
   });
 
+  it("hides query parameters when only a local image token changes", () => {
+    expect(changeExcerpt("![Plot](./figure.png?token=old)", "![Plot](./figure.png?token=secret)"))
+      .toMatchObject({ kind: "formatted", text: "Plot" });
+  });
+
+  it("shows a changed local image path without its query parameters", () => {
+    expect(changeExcerpt("![Plot](./old.png)", "![Plot](./new.png?token=secret&size=2)"))
+      .toMatchObject({ kind: "added", text: "./new.png" });
+  });
+
   it("shows the sentence a version added, under its heading", () => {
     const older = "# Reading\n\n## Chapter 2\n\n- First note.\n";
     const newer = "# Reading\n\n## Chapter 2\n\n- First note.\n- Keep the word mono no aware.\n";

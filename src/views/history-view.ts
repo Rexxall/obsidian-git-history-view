@@ -728,6 +728,7 @@ export class GitNoteHistoryView extends ItemView {
   }
 
   private async restoreFromTimeline(commit: GitCommitVersion): Promise<void> {
+    this.pendingChange = null;
     if (!this.targetFile || !this.history) return;
     await this.plugin.openDetail({
       filePath: this.targetFile.path,
@@ -980,6 +981,7 @@ export class GitNoteHistoryView extends ItemView {
   }
 
   private async openVersionPair(baseKey: string, targetKey: string): Promise<void> {
+    this.pendingChange = null;
     if (!this.targetFile || !this.history) return;
     const base = this.versionReferenceForKey(baseKey);
     const target = this.versionReferenceForKey(targetKey);
@@ -1684,6 +1686,7 @@ export class GitNoteHistoryView extends ItemView {
   }
 
   private async openCommitPair(base: GitCommitVersion, target: GitCommitVersion): Promise<void> {
+    this.pendingChange = null;
     if (!this.targetFile || !this.history) return;
     await this.plugin.openDetail({
       filePath: this.targetFile.path,
@@ -2160,6 +2163,7 @@ export class GitNoteHistoryView extends ItemView {
   }
 
   private async openTimeMachinePosition(): Promise<void> {
+    this.pendingChange = null;
     if (!this.history || !this.targetFile || this.timelineCommits().length === 0) return;
     const chronological = [...this.timelineCommits()].reverse();
     const selected = chronological[this.timeMachinePosition];

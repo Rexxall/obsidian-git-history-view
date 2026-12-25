@@ -42,6 +42,7 @@ import {
   type HunkRestoreTarget
 } from "../ui/diff-renderer";
 import { createRecoveryBasketItem } from "../recovery-basket/planner";
+import { inspectFrontmatter } from "../knowledge-trace/markdown-source";
 import { createPropertyRecoveryItem } from "../recovery-basket/property-patch";
 import type { RecoveryBasketSource } from "../recovery-basket/types";
 import { buildChangeMap, locateLandmarkInNote, type ChangeMapItem } from "../diff/change-map";
@@ -306,7 +307,7 @@ export class GitHistoryDetailView extends ItemView {
   /** The compare shows the note as it was when it opened; only whether restoring would change anything follows saves. */
   private comparesWithWorkingCopy(): boolean {
     const request = this.request;
-    return !!request && !request.readOnly && request.base.kind === "commit" && request.target.kind === "working";
+    return !!request && !request.readOnly && request.base.kind !== request.target.kind;
   }
 
   private onNoteModified(file: TAbstractFile): void {
@@ -336,12 +337,15 @@ export class GitHistoryDetailView extends ItemView {
   }
 
   private isSameAsNow(): boolean {
-    return this.hasCurrentContent()
-      && this.comparesWithWorkingCopy()
-      && this.baseContent === (this.liveWorkingContent ?? this.targetContent);
+    if (!this.hasCurrentContent() || !this.comparesWithWorkingCopy()) return false;
+    return this.request?.base.kind === "working"
+      ? this.targetContent === (this.liveWorkingContent ?? this.baseContent)
+      : this.baseContent === (this.liveWorkingContent ?? this.targetContent);
   }
 
   private restoreSource(request: DetailRequest): VersionReference {
+    if (request.base.kind === "working") return request.target;
+    if (request.target.kind === "working") return request.base;
     return request.restoreFromTarget ? request.target : request.base;
   }
 
@@ -1012,7 +1016,7 @@ export class GitHistoryDetailView extends ItemView {
       ...this.request,
       base: this.request.target,
       target: this.request.base,
-      restoreFromTarget: false
+      restoreFromTarget: !this.request.restoreFromTarget
     };
     this.activeVersionSide = this.activeVersionSide === "base" ? "target" : "base";
     this.currentChangeIndex = 0;
@@ -1510,7 +1514,8 @@ export class GitHistoryDetailView extends ItemView {
     const document = reader.createDiv({
       cls: "git-note-history-reader-document markdown-preview-view markdown-rendered"
     });
-    this.applyNoteClasses(document);
+    const file = this.app.vault.getAbstractFileByPath(this.file?.path ?? this.request.filePath);
+    if (file instanceof TFile) this.applyNoteClasses(document, this.app.metadataCache.getFileCache(file)?.frontmatter);
     for (const section of sections) this.renderRenderedSection(document, section);
   }
 
@@ -1557,15 +1562,11 @@ export class GitHistoryDetailView extends ItemView {
   }
 
   /** Give a rendered copy the note's own cssclasses, so the theme styles it as it styles the note. */
-  private applyNoteClasses(element: HTMLElement): void {
-    const path = this.file?.path ?? this.request?.filePath;
-    const file = path ? this.app.vault.getAbstractFileByPath(path) : null;
-    if (!(file instanceof TFile)) return;
-    const frontmatter = this.app.metadataCache.getFileCache(file)?.frontmatter;
+  private applyNoteClasses(element: HTMLElement, frontmatter: Readonly<Record<string, unknown>> | undefined): void {
     for (const key of ["cssclasses", "cssclass"]) {
       const value: unknown = frontmatter?.[key];
       const names = Array.isArray(value) ? value : typeof value === "string" ? value.split(/[\s,]+/) : [];
-      for (const name of names) if (typeof name === "string" && /^[\w-]+$/.test(name)) element.addClass(name);
+      for (const name of names) if (typeof name === "string" && /^[\w\p{L}\p{M}\p{N}-]+$/u.test(name)) element.addClass(name);
     }
   }
 
@@ -1623,7 +1624,8 @@ export class GitHistoryDetailView extends ItemView {
     const body = pane.createDiv({
       cls: "git-note-history-preview-document markdown-preview-view markdown-rendered"
     });
-    this.applyNoteClasses(body);
+    const frontmatter = inspectFrontmatter(content);
+    if (frontmatter.state === "ready") this.applyNoteClasses(body, frontmatter.properties);
     void MarkdownRenderer.render(
       this.app,
       content,
@@ -1816,7 +1818,7 @@ export class GitHistoryDetailView extends ItemView {
     if (source.kind !== "commit") return;
     const generation = this.contentGeneration;
     const commit = source.commit;
-    const targetContent = request.restoreFromTarget ? this.targetContent : this.baseContent;
+    const targetContent = source === request.target ? this.targetContent : this.baseContent;
     const sourceLabel = this.versionReceiptLabel(source);
     const currentContent = await this.app.vault.read(file);
     if (!this.isContentContextCurrent(request, file, generation)) {
