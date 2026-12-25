@@ -19,7 +19,14 @@ describe("which old paragraph is this one", () => {
     const match = findBestMatchingBlock(pick(now, "npm"), old)!;
     expect(match.block.content).toContain("--force");
     expect(match.score).toBeLessThan(1);
-    expect(findBestMatchingBlock(pick(now, "npm"), "# Setup\n\n```sh\nrm cache folder\n```\n")).toBeNull();
+  });
+
+  it("still offers the only paragraph in the same place, as a weak match, when it was rewritten", () => {
+    const now = "# Status\n\nPending\n";
+    const match = findBestMatchingBlock(pick(now, "Pending"), "# Status\n\nApproved\n")!;
+    expect(match.block.content).toBe("Approved");
+    expect(match.score).toBeLessThan(0.2);
+    expect(findBestMatchingBlock(extractMarkdownBlocks("Pending")[0]!, "Approved")).toBeNull();
   });
 
   it("takes the one under the same heading when the text repeats", () => {

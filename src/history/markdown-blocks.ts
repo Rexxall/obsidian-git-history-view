@@ -125,10 +125,9 @@ export function findBestMatchingBlock(
   for (const block of extractMarkdownBlocks(historicalContent)) {
     const same = plain(block.content) === sourceText;
     const similarity = same ? 1 : jaccard(sourceTokens, tokens(block.content));
-    if (similarity === 0) continue;
     let context = block.kind === source.kind ? 0.05 : 0;
     const candidateHeading = block.headingPath.join(" / ").toLocaleLowerCase();
-    if (candidateHeading === sourceHeading) context += 0.12;
+    if (sourceHeading && candidateHeading === sourceHeading) context += 0.12;
     else if (sourceHeading && candidateHeading && sourceHeading.split(" / ").at(-1) === candidateHeading.split(" / ").at(-1)) context += 0.06;
     const rank = (same ? 2 : similarity) + context;
     if (best && rank === best.rank) {
