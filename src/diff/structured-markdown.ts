@@ -1,5 +1,5 @@
-import { diffArrays } from "diff";
 import { tr } from "../i18n";
+import { arrayPartSteps, finish, type Steps } from "./stepped-diff";
 
 export type SemanticGroup =
   | "属性"
@@ -186,13 +186,14 @@ function isSpecialStart(lines: string[], index: number): boolean {
     || isTableStart(lines, index);
 }
 
-function extractEntities(text: string): SemanticEntity[] {
+function* entitySteps(text: string): Steps<SemanticEntity[]> {
   const lines = text.replace(/\r\n/g, "\n").split("\n");
   const entities: SemanticEntity[] = [];
   const headings: string[] = [];
   let index = frontmatterEnd(lines);
 
   while (index < lines.length) {
+    yield;
     const line = lines[index] ?? "";
     if (line.trim() === "") {
       index += 1;
@@ -384,14 +385,37 @@ function tableDetails(before: TableData | undefined, after: TableData | undefine
   return details;
 }
 
-function similarity(left: string, right: string): number {
-  const leftTokens = new Set(normalizeText(left).split(/\s+/).filter(Boolean));
-  const rightTokens = new Set(normalizeText(right).split(/\s+/).filter(Boolean));
-  if (leftTokens.size === 0 || rightTokens.size === 0) return 0;
-  let intersection = 0;
-  for (const token of leftTokens) if (rightTokens.has(token)) intersection += 1;
-  return intersection / (leftTokens.size + rightTokens.size - intersection);
+/** Gives equal texts the same number, so they can be compared and counted cheaply. */
+class Numbering {
+  private readonly numbers = new Map<string, number>();
+  of(text: string): number {
+    let number = this.numbers.get(text);
+    if (number === undefined) this.numbers.set(text, number = this.numbers.size);
+    return number;
+  }
+  get size(): number { return this.numbers.size; }
 }
+
+/** Hands out the first free index among those with the same key. */
+class FirstFree {
+  private readonly queues = new Map<string, { indexes: number[]; next: number }>();
+  constructor(private readonly used: Uint8Array) {}
+  add(key: string, index: number): void {
+    const queue = this.queues.get(key);
+    if (queue) queue.indexes.push(index);
+    else this.queues.set(key, { indexes: [index], next: 0 });
+  }
+  find(key: string): number {
+    const queue = this.queues.get(key);
+    if (!queue) return -1;
+    while (queue.next < queue.indexes.length && this.used[queue.indexes[queue.next]!]) queue.next += 1;
+    return queue.indexes[queue.next] ?? -1;
+  }
+}
+
+const identityKey = (entity: SemanticEntity): string => JSON.stringify([entity.group, entity.identity]);
+const entityKey = (entity: SemanticEntity): string => JSON.stringify([entity.group, entity.identity, entity.value]);
+const wordsOf = (text: string): Set<string> => new Set(normalizeText(text).split(/\s+/).filter(Boolean));
 
 function changedEntity(
   before: SemanticEntity,
@@ -416,75 +440,111 @@ function changedEntity(
   return change;
 }
 
-function pairRemovedAndAdded(
+/** Places compared before the work may pause. */
+const PAIRS_PER_STEP = 20_000;
+
+/**
+ * For each removed block the added block it most likely became: by shared words, the same heading and
+ * nearness; the first one wins between equals. Words shared are counted from a word index, so no two
+ * texts are compared directly.
+ */
+function* likelyPairSteps(
   removed: SemanticEntity[],
-  added: SemanticEntity[]
-): SemanticChange[] {
-  const changes: SemanticChange[] = [];
-  const usedAdded = new Set<number>();
-  const usedRemoved = new Set<number>();
+  added: SemanticEntity[],
+  usedRemoved: Uint8Array,
+  usedAdded: Uint8Array,
+  onPair: (removedIndex: number, addedIndex: number) => void
+): Steps<void> {
+  const words = new Numbering();
+  const contexts = new Numbering();
+  const candidates = new Map<SemanticGroup, number[]>();
+  const wordCounts = new Int32Array(added.length);
+  const contextOf = new Int32Array(added.length);
+  const lineOf = Int32Array.from(added, (entity) => entity.line);
+  const holders: number[][] = [];
+  for (let index = 0; index < added.length; index += 1) {
+    if (usedAdded[index]) continue;
+    yield;
+    const entity = added[index]!;
+    const group = candidates.get(entity.group);
+    if (group) group.push(index);
+    else candidates.set(entity.group, [index]);
+    const own = wordsOf(entity.display);
+    wordCounts[index] = own.size;
+    contextOf[index] = contexts.of(entity.context);
+    for (const word of own) (holders[words.of(word)] ??= []).push(index);
+  }
 
-  const findAdded = (
-    before: SemanticEntity,
-    predicate: (after: SemanticEntity) => boolean
-  ): number => {
-    for (let index = 0; index < added.length; index += 1) {
-      if (usedAdded.has(index)) continue;
-      const after = added[index]!;
-      if (after.group === before.group && predicate(after)) return index;
+  const shared = new Int32Array(added.length);
+  let looked = 0;
+  for (let index = 0; index < removed.length; index += 1) {
+    if (usedRemoved[index]) continue;
+    const before = removed[index]!;
+    const group = candidates.get(before.group);
+    if (!group) continue;
+    const own = wordsOf(before.display);
+    shared.fill(0);
+    for (const word of own) {
+      const places = holders[words.of(word)] ?? [];
+      looked += places.length;
+      for (const place of places) shared[place]! += 1;
     }
-    return -1;
-  };
-
-  for (let index = 0; index < removed.length; index += 1) {
-    const before = removed[index]!;
-    const addedIndex = findAdded(
-      before,
-      (after) => after.identity === before.identity && after.value === before.value
-    );
-    if (addedIndex < 0) continue;
-    usedRemoved.add(index);
-    usedAdded.add(addedIndex);
-    changes.push(changedEntity(before, added[addedIndex]!, "moved"));
-  }
-
-  for (let index = 0; index < removed.length; index += 1) {
-    if (usedRemoved.has(index)) continue;
-    const before = removed[index]!;
-    const addedIndex = findAdded(before, (after) => after.identity === before.identity);
-    if (addedIndex < 0) continue;
-    usedRemoved.add(index);
-    usedAdded.add(addedIndex);
-    changes.push(changedEntity(before, added[addedIndex]!, "changed"));
-  }
-
-  for (let index = 0; index < removed.length; index += 1) {
-    if (usedRemoved.has(index)) continue;
-    const before = removed[index]!;
+    const context = contexts.of(before.context);
     let bestIndex = -1;
     let bestScore = 0;
-    for (let candidate = 0; candidate < added.length; candidate += 1) {
-      if (usedAdded.has(candidate)) continue;
-      const after = added[candidate]!;
-      if (after.group !== before.group) continue;
-      const textScore = similarity(before.display, after.display);
-      const contextBonus = before.context === after.context ? 0.25 : 0;
-      const positionBonus = Math.max(0, 0.25 - Math.abs(before.line - after.line) / 200);
+    for (const candidate of group) {
+      if (usedAdded[candidate]) continue;
+      const count = shared[candidate]!;
+      const textScore = count === 0 ? 0 : count / (own.size + wordCounts[candidate]! - count);
+      const contextBonus = contextOf[candidate] === context ? 0.25 : 0;
+      const positionBonus = Math.max(0, 0.25 - Math.abs(before.line - lineOf[candidate]!) / 200);
       const score = textScore + contextBonus + positionBonus;
       if (score > bestScore) {
         bestScore = score;
         bestIndex = candidate;
       }
     }
+    looked += group.length;
+    if (looked > PAIRS_PER_STEP) {
+      looked = 0;
+      yield;
+    }
     const threshold = before.group === "段落" ? 0.48 : 0.3;
-    if (bestIndex < 0 || bestScore < threshold) continue;
-    usedRemoved.add(index);
-    usedAdded.add(bestIndex);
-    changes.push(changedEntity(before, added[bestIndex]!, "changed"));
+    if (bestIndex >= 0 && bestScore >= threshold) onPair(index, bestIndex);
   }
+}
+
+function* pairRemovedAndAddedSteps(
+  removed: SemanticEntity[],
+  added: SemanticEntity[]
+): Steps<SemanticChange[]> {
+  const changes: SemanticChange[] = [];
+  const usedAdded = new Uint8Array(added.length);
+  const usedRemoved = new Uint8Array(removed.length);
+  const pair = (removedIndex: number, addedIndex: number, kind: "changed" | "moved"): void => {
+    usedRemoved[removedIndex] = 1;
+    usedAdded[addedIndex] = 1;
+    changes.push(changedEntity(removed[removedIndex]!, added[addedIndex]!, kind));
+  };
+
+  // First the same block elsewhere, then the same name with other content, then the closest text.
+  for (const [keyOf, kind] of [[entityKey, "moved"], [identityKey, "changed"]] as const) {
+    const free = new FirstFree(usedAdded);
+    for (let index = 0; index < added.length; index += 1) {
+      yield;
+      if (!usedAdded[index]) free.add(keyOf(added[index]!), index);
+    }
+    for (let index = 0; index < removed.length; index += 1) {
+      if (usedRemoved[index]) continue;
+      yield;
+      const addedIndex = free.find(keyOf(removed[index]!));
+      if (addedIndex >= 0) pair(index, addedIndex, kind);
+    }
+  }
+  yield* likelyPairSteps(removed, added, usedRemoved, usedAdded, (index, addedIndex) => pair(index, addedIndex, "changed"));
 
   for (let index = 0; index < removed.length; index += 1) {
-    if (usedRemoved.has(index)) continue;
+    if (usedRemoved[index]) continue;
     const entity = removed[index]!;
     changes.push({
       group: entity.group,
@@ -496,7 +556,7 @@ function pairRemovedAndAdded(
     });
   }
   for (let index = 0; index < added.length; index += 1) {
-    if (usedAdded.has(index)) continue;
+    if (usedAdded[index]) continue;
     const entity = added[index]!;
     changes.push({
       group: entity.group,
@@ -510,18 +570,13 @@ function pairRemovedAndAdded(
   return changes;
 }
 
-function structuralChanges(beforeText: string, afterText: string): SemanticChange[] {
-  const before = extractEntities(beforeText);
-  const after = extractEntities(afterText);
-  const parts = diffArrays(before, after, {
-    comparator: (left, right) =>
-      left.group === right.group
-      && left.identity === right.identity
-      && left.value === right.value
-  });
+function* structuralChangeSteps(beforeText: string, afterText: string): Steps<SemanticChange[]> {
+  const before = yield* entitySteps(beforeText);
+  const after = yield* entitySteps(afterText);
+  const parts = yield* arrayPartSteps(before, after, entityKey);
   const removed = parts.filter((part) => part.removed).flatMap((part) => part.value);
   const added = parts.filter((part) => part.added).flatMap((part) => part.value);
-  return pairRemovedAndAdded(removed, added);
+  return yield* pairRemovedAndAddedSteps(removed, added);
 }
 
 function propertyChanges(beforeText: string, afterText: string): SemanticChange[] {
@@ -571,9 +626,17 @@ export function buildStructuredMarkdownDiff(
   afterText: string,
   options: SemanticDiffOptions = {}
 ): SemanticChange[] {
+  return finish(structuredMarkdownDiffSteps(beforeText, afterText, options));
+}
+
+export function* structuredMarkdownDiffSteps(
+  beforeText: string,
+  afterText: string,
+  options: SemanticDiffOptions = {}
+): Steps<SemanticChange[]> {
   const changes = [
     ...(options.ignoreFrontmatter ? [] : propertyChanges(beforeText, afterText)),
-    ...structuralChanges(beforeText, afterText),
+    ...(yield* structuralChangeSteps(beforeText, afterText)),
     ...linkChanges(beforeText, afterText)
   ];
   return changes.sort((left, right) => {

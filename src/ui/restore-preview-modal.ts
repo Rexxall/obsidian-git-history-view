@@ -1,13 +1,14 @@
 import { App, Component, MarkdownRenderer, Modal, Setting, TFile, setIcon } from "obsidian";
-import { buildLinkImpact } from "../analysis/link-impact";
+import { buildLinkImpact, type LinkImpact } from "../analysis/link-impact";
 import {
   buildRecoveryImpactWave,
   extractFrontmatterAliases,
-  type IncomingKnowledgeReference
+  type IncomingKnowledgeReference,
+  type RecoveryImpactWave
 } from "../analysis/recovery-impact";
-import { buildSemanticDiff, semanticGroupLabel } from "../diff/semantic-diff";
+import { semanticDiffSteps, semanticGroupLabel, type SemanticChange } from "../diff/semantic-diff";
 import type { RestoreScope } from "../models";
-import { finish, linePartSteps } from "../diff/stepped-diff";
+import { linePartSteps, runInSlices, type Steps } from "../diff/stepped-diff";
 import { tr } from "../i18n";
 
 export interface RestorePreviewOptions {
@@ -23,10 +24,19 @@ export interface RestorePreviewOptions {
   onSaveCopy?: () => Promise<void>;
 }
 
-function lineStats(before: string, after: string): { added: number; deleted: number } {
+const errorText = (error: unknown): string => error instanceof Error ? error.message : String(error);
+
+interface RestoreAnalysis {
+  stats: { added: number; deleted: number };
+  semantic: SemanticChange[];
+  impact: LinkImpact;
+  wave: RecoveryImpactWave;
+}
+
+function* lineStatSteps(before: string, after: string): Steps<RestoreAnalysis["stats"]> {
   let added = 0;
   let deleted = 0;
-  for (const part of finish(linePartSteps(before, after))) {
+  for (const part of yield* linePartSteps(before, after)) {
     if (part.added) added += part.count;
     if (part.removed) deleted += part.count;
   }
@@ -35,6 +45,7 @@ function lineStats(before: string, after: string): { added: number; deleted: num
 
 export class RestorePreviewModal extends Modal {
   private readonly renderer = new Component();
+  private closed = false;
 
   constructor(app: App, private readonly options: RestorePreviewOptions) {
     super(app);
@@ -53,12 +64,106 @@ export class RestorePreviewModal extends Modal {
       text: tr(`${this.options.file.path}${this.options.sourceLabel ? ` · 来源 ${this.options.sourceLabel}` : ""}`, `${this.options.file.path}${this.options.sourceLabel ? ` · from ${this.options.sourceLabel}` : ""}`)
     });
 
-    const stats = lineStats(this.options.currentContent, this.options.targetContent);
-    const semantic = buildSemanticDiff(this.options.currentContent, this.options.targetContent);
+    const metrics = intro.createDiv({ cls: "git-note-history-restore-metrics" });
+    const progress = metrics.createSpan({ text: tr("正在核对变化…", "Checking the changes…") });
+
+    const result = this.contentEl.createEl("details", { cls: "git-note-history-restore-result" });
+    result.createEl("summary", { text: tr("查看恢复后的完整内容", "View the full restored content") });
+    const preview = result.createDiv({ cls: "markdown-preview-view git-note-history-restore-markdown-preview" });
+    // Rendering a big note takes a while and most restores never open this, so it waits until then.
+    let rendered = false;
+    result.addEventListener("toggle", () => {
+      if (rendered || !result.open) return;
+      rendered = true;
+      void MarkdownRenderer.render(
+        this.app,
+        this.options.targetContent,
+        preview,
+        this.options.file.path,
+        this.renderer
+      );
+    });
+
+    const safety = this.contentEl.createDiv({ cls: "git-note-history-restore-safety-note" });
+    setIcon(safety.createSpan(), "history");
+    safety.createSpan({
+      text: tr("确认后会先保存恢复前内容并生成回执；插件不会修改 HEAD、分支或 Git 暂存区。", "On confirm, the content before the restore is saved and a receipt is kept; the plugin never changes HEAD, branches or the Git staging area.")
+    });
+
+    let cancelButton: HTMLButtonElement | null = null;
+    let saveButton: HTMLButtonElement | null = null;
+    let confirmButton: HTMLButtonElement | null = null;
+    let actionInFlight = false;
+    let checked = false;
+    let allowConfirm = (): void => {};
+    const beginAction = (): boolean => {
+      if (actionInFlight) return false;
+      actionInFlight = true;
+      if (cancelButton) cancelButton.disabled = true;
+      if (saveButton) saveButton.disabled = true;
+      if (confirmButton) confirmButton.disabled = true;
+      return true;
+    };
+    new Setting(this.contentEl)
+      .addButton((button) => {
+        cancelButton = button.buttonEl;
+        button.setButtonText(tr("取消", "Cancel")).onClick(() => this.close());
+      })
+      .addButton((button) => {
+        saveButton = button.buttonEl;
+        if (!this.options.onSaveCopy) {
+          button.buttonEl.hide();
+          return;
+        }
+        button.setButtonText(tr("另存副本", "Save as copy")).onClick(async () => {
+          if (!beginAction()) return;
+          try {
+            await this.options.onSaveCopy?.();
+          } finally {
+            this.close();
+          }
+        });
+      })
+      .addButton((button) => {
+        confirmButton = button.buttonEl;
+        allowConfirm = () => void button.setDisabled(false);
+        button
+          .setButtonText(this.options.confirmText)
+          .setCta()
+          .setDisabled(true)
+          .onClick(async () => {
+            if (!checked || !beginAction()) return;
+            try {
+              await this.options.onConfirm();
+            } finally {
+              this.close();
+            }
+          });
+      });
+
+    window.setTimeout(() => cancelButton?.focus(), 0);
+
+    // Restoring stays off until what it changes has been worked out and shown.
+    void runInSlices(this.analysisSteps(), () => !this.closed).then((analysis) => {
+      if (!analysis || this.closed) return;
+      progress.remove();
+      this.showAnalysis(analysis.value, metrics, result);
+      checked = true;
+      if (!actionInFlight) allowConfirm();
+    }).catch((error: unknown) => {
+      if (!this.closed) progress.setText(tr(`无法核对变化：${errorText(error)}`, `Could not check the changes: ${errorText(error)}`));
+    });
+  }
+
+  private *analysisSteps(): Steps<RestoreAnalysis> {
+    const stats = yield* lineStatSteps(this.options.currentContent, this.options.targetContent);
+    const semantic = yield* semanticDiffSteps(this.options.currentContent, this.options.targetContent);
+    yield;
     const impact = buildLinkImpact(this.options.currentContent, this.options.targetContent);
-    const incomingReferences = this.collectIncomingReferences(
+    const incomingReferences = yield* this.incomingReferenceSteps(
       extractFrontmatterAliases(this.options.currentContent)
     );
+    yield;
     const wave = buildRecoveryImpactWave(
       this.options.currentContent,
       this.options.targetContent,
@@ -72,7 +177,11 @@ export class RestorePreviewModal extends Modal {
         )
       }
     );
-    const metrics = intro.createDiv({ cls: "git-note-history-restore-metrics" });
+    return { stats, semantic, impact, wave };
+  }
+
+  private showAnalysis({ stats, semantic, impact, wave }: RestoreAnalysis, metrics: HTMLElement, before: HTMLElement): void {
+    const sections = createFragment();
     metrics.createSpan({ cls: "is-added", text: tr(`+${stats.added} 行`, `+${stats.added} ${stats.added === 1 ? "line" : "lines"}`) });
     metrics.createSpan({ cls: "is-removed", text: tr(`−${stats.deleted} 行`, `−${stats.deleted} ${stats.deleted === 1 ? "line" : "lines"}`) });
     metrics.createSpan({ text: tr(`${semantic.length} 个结构变化`, `${semantic.length} ${semantic.length === 1 ? "structure change" : "structure changes"}`) });
@@ -86,7 +195,7 @@ export class RestorePreviewModal extends Modal {
     });
 
     if (semantic.length > 0 || impact.removed.length > 0) {
-      const checks = this.contentEl.createDiv({ cls: "git-note-history-restore-checks" });
+      const checks = sections.createDiv({ cls: "git-note-history-restore-checks" });
       checks.createEl("h5", { text: tr("写回前检查", "Check before writing") });
       for (const change of semantic.slice(0, 8)) {
         checks.createDiv({
@@ -103,7 +212,7 @@ export class RestorePreviewModal extends Modal {
       }
     }
 
-    const wavePanel = this.contentEl.createEl("details", {
+    const wavePanel = sections.createEl("details", {
       cls: `git-note-history-restore-wave is-${wave.severity}`
     });
     const waveSummary = wavePanel.createEl("summary");
@@ -172,87 +281,22 @@ export class RestorePreviewModal extends Modal {
         });
       }
     }
-
-    const result = this.contentEl.createEl("details", { cls: "git-note-history-restore-result" });
-    result.createEl("summary", { text: tr("查看恢复后的完整内容", "View the full restored content") });
-    const preview = result.createDiv({ cls: "markdown-preview-view git-note-history-restore-markdown-preview" });
-    void MarkdownRenderer.render(
-      this.app,
-      this.options.targetContent,
-      preview,
-      this.options.file.path,
-      this.renderer
-    );
-
-    const safety = this.contentEl.createDiv({ cls: "git-note-history-restore-safety-note" });
-    setIcon(safety.createSpan(), "history");
-    safety.createSpan({
-      text: tr("确认后会先保存恢复前内容并生成回执；插件不会修改 HEAD、分支或 Git 暂存区。", "On confirm, the content before the restore is saved and a receipt is kept; the plugin never changes HEAD, branches or the Git staging area.")
-    });
-
-    let cancelButton: HTMLButtonElement | null = null;
-    let saveButton: HTMLButtonElement | null = null;
-    let confirmButton: HTMLButtonElement | null = null;
-    let actionInFlight = false;
-    const beginAction = (): boolean => {
-      if (actionInFlight) return false;
-      actionInFlight = true;
-      if (cancelButton) cancelButton.disabled = true;
-      if (saveButton) saveButton.disabled = true;
-      if (confirmButton) confirmButton.disabled = true;
-      return true;
-    };
-    new Setting(this.contentEl)
-      .addButton((button) => {
-        cancelButton = button.buttonEl;
-        button.setButtonText(tr("取消", "Cancel")).onClick(() => this.close());
-      })
-      .addButton((button) => {
-        saveButton = button.buttonEl;
-        if (!this.options.onSaveCopy) {
-          button.buttonEl.hide();
-          return;
-        }
-        button.setButtonText(tr("另存副本", "Save as copy")).onClick(async () => {
-          if (!beginAction()) return;
-          try {
-            await this.options.onSaveCopy?.();
-          } finally {
-            this.close();
-          }
-        });
-      })
-      .addButton((button) => {
-        confirmButton = button.buttonEl;
-        button
-          .setButtonText(this.options.confirmText)
-          .setCta()
-          .onClick(async () => {
-            if (!beginAction()) return;
-            try {
-              await this.options.onConfirm();
-            } finally {
-              this.close();
-            }
-          });
-      });
-
-    window.setTimeout(() => cancelButton?.focus(), 0);
+    this.contentEl.insertBefore(sections, before);
   }
 
   onClose(): void {
+    this.closed = true;
     this.renderer.unload();
     this.contentEl.empty();
   }
 
-  private collectIncomingReferences(
-    aliases: string[]
-  ): IncomingKnowledgeReference[] {
+  private *incomingReferenceSteps(aliases: string[]): Steps<IncomingKnowledgeReference[]> {
     const references: IncomingKnowledgeReference[] = [];
     const aliasesByLower = new Map(
       aliases.map((alias) => [alias.toLocaleLowerCase(), alias])
     );
     for (const source of this.app.vault.getMarkdownFiles()) {
+      yield;
       if (source.path === this.options.file.path) continue;
       const cache = this.app.metadataCache.getFileCache(source);
       const groups = [

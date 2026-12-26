@@ -24,9 +24,10 @@ import type {
   VersionReference
 } from "../models";
 import {
-  buildSemanticDiff,
-  renderSemanticDiff,
-  renderSemanticOverview
+  semanticDiffSteps,
+  semanticOverviewSteps,
+  semanticViewSteps,
+  type SemanticDiffRenderOptions
 } from "../diff/semantic-diff";
 import {
   buildLinkImpact,
@@ -49,7 +50,8 @@ import type { RecoveryBasketSource } from "../recovery-basket/types";
 import { changeMapSteps, locateLandmarkInNote, type ChangeMapItem } from "../diff/change-map";
 import { nextTask, runInSlices, type Steps } from "../diff/stepped-diff";
 import {
-  buildRenderedDiff,
+  readerPieces,
+  renderedDiffSteps,
   stripFrontmatter,
   type RenderedDiffSection
 } from "../diff/rendered-diff";
@@ -592,25 +594,22 @@ export class GitHistoryDetailView extends ItemView {
         changesOnly: this.changesOnly,
         ...this.drawingOptions()
       });
-    } else if (effectiveMode === "rendered") this.renderRenderedDiff(body);
+    } else if (effectiveMode === "rendered") void this.drawInSlices(this.renderedDiffDrawing(body));
     else if (effectiveMode === "preview") this.renderPreview(body);
     else if (effectiveMode === "semantic") {
-      renderSemanticDiff(
-        body,
-        buildSemanticDiff(this.baseContent, this.targetContent),
-        this.canCollectToRecoveryBasket()
-          ? {
-              onAddPropertyToBasket: async (propertyName) => {
-                if (!this.request || !this.file) return;
-                await this.addPropertyToRecoveryBasket(propertyName, {
-                  request: this.request,
-                  file: this.file,
-                  generation: this.contentGeneration
-                });
-              }
+      const options: SemanticDiffRenderOptions = this.canCollectToRecoveryBasket()
+        ? {
+            onAddPropertyToBasket: async (propertyName) => {
+              if (!this.request || !this.file) return;
+              await this.addPropertyToRecoveryBasket(propertyName, {
+                request: this.request,
+                file: this.file,
+                generation: this.contentGeneration
+              });
             }
-          : {}
-      );
+          }
+        : {};
+      void this.drawInSlices(this.semanticDrawing(body, options));
     }
     else this.renderLinkImpact(body, buildLinkImpact(this.baseContent, this.targetContent));
   }
@@ -1534,7 +1533,11 @@ export class GitHistoryDetailView extends ItemView {
     });
   }
 
-  private renderRenderedDiff(container: HTMLElement): void {
+  private *semanticDrawing(container: HTMLElement, options: SemanticDiffRenderOptions): Steps<void> {
+    yield* semanticViewSteps(container, yield* semanticDiffSteps(this.baseContent, this.targetContent), options);
+  }
+
+  private *renderedDiffDrawing(container: HTMLElement): Steps<void> {
     if (!this.request) return;
     const reader = container.createDiv({ cls: "git-note-history-reader" });
     const intro = reader.createDiv({ cls: "git-note-history-reader-intro" });
@@ -1546,12 +1549,12 @@ export class GitHistoryDetailView extends ItemView {
       text: tr("按排版后的内容阅读改动；展开结构变化可检查属性、移动、任务和特殊区块。", "Read the changes as rendered content; expand structure changes to check properties, moves, tasks and special blocks.")
     });
 
-    const semanticChanges = buildSemanticDiff(this.baseContent, this.targetContent, {
+    const semanticChanges = yield* semanticDiffSteps(this.baseContent, this.targetContent, {
       ignoreFrontmatter: this.ignoreFrontmatter
     });
-    renderSemanticOverview(reader, semanticChanges, true);
+    yield* semanticOverviewSteps(reader, semanticChanges, true);
 
-    const sections = buildRenderedDiff(this.baseContent, this.targetContent, {
+    const sections = yield* renderedDiffSteps(this.baseContent, this.targetContent, {
       ignoreWhitespace: this.plugin.settings.ignoreWhitespace,
       ignoreFrontmatter: this.ignoreFrontmatter
     });
@@ -1567,12 +1570,12 @@ export class GitHistoryDetailView extends ItemView {
     });
     const file = this.app.vault.getAbstractFileByPath(this.file?.path ?? this.request.filePath);
     if (file instanceof TFile) this.applyNoteClasses(document, this.app.metadataCache.getFileCache(file)?.frontmatter);
-    for (const section of sections) this.renderRenderedSection(document, section);
+    for (const section of sections) yield* this.renderedSectionSteps(document, section);
   }
 
-  private renderRenderedSection(container: HTMLElement, section: RenderedDiffSection): void {
+  private *renderedSectionSteps(container: HTMLElement, section: RenderedDiffSection): Steps<void> {
     if (section.kind === "unchanged") {
-      this.renderMarkdownBlocks(
+      yield* this.markdownBlockSteps(
         container.createDiv({ cls: "git-note-history-reader-unchanged" }),
         section.after
       );
@@ -1587,7 +1590,7 @@ export class GitHistoryDetailView extends ItemView {
         cls: "git-note-history-reader-change-label",
         text: section.kind === "changed" ? tr("修改前", "Before") : tr("已删除", "Removed")
       });
-      this.renderMarkdownBlocks(before, section.before);
+      yield* this.markdownBlockSteps(before, section.before);
     }
     if (section.kind === "changed" || section.kind === "added") {
       const after = change.createDiv({ cls: "git-note-history-reader-version is-after" });
@@ -1595,21 +1598,20 @@ export class GitHistoryDetailView extends ItemView {
         cls: "git-note-history-reader-change-label",
         text: section.kind === "changed" ? tr("修改后", "After") : tr("新增", "Added")
       });
-      this.renderMarkdownBlocks(after, section.after);
+      yield* this.markdownBlockSteps(after, section.after);
     }
   }
 
-  private renderMarkdownBlocks(container: HTMLElement, blocks: RenderedDiffSection["after"]): void {
+  private *markdownBlockSteps(container: HTMLElement, blocks: RenderedDiffSection["after"]): Steps<void> {
     if (!this.request || blocks.length === 0) return;
-    const content = blocks.map((block) => block.content).join("\n\n");
     const body = container.createDiv({ cls: "git-note-history-rendered-markdown" });
-    void MarkdownRenderer.render(
-      this.app,
-      content,
-      body,
-      this.file?.path ?? this.request.filePath,
-      this
-    );
+    const path = this.file?.path ?? this.request.filePath;
+    const pieces = readerPieces(blocks);
+    for (const piece of pieces) {
+      yield;
+      const content = piece.map((block) => block.content).join("\n\n");
+      void MarkdownRenderer.render(this.app, content, pieces.length > 1 ? body.createDiv() : body, path, this);
+    }
   }
 
   /** Give a rendered copy the note's own cssclasses, so the theme styles it as it styles the note. */

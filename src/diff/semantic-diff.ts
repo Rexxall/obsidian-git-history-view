@@ -1,5 +1,6 @@
 import {
   buildStructuredMarkdownDiff,
+  structuredMarkdownDiffSteps,
   semanticGroupOrder,
   type SemanticChange,
   type SemanticChangeKind,
@@ -13,6 +14,7 @@ export type {
   SemanticDiffOptions,
   SemanticGroup
 } from "./structured-markdown";
+import type { Steps } from "./stepped-diff";
 import { tr } from "../i18n";
 
 const KIND_LABELS: Record<SemanticChangeKind, string> = {
@@ -43,6 +45,8 @@ export function buildSemanticDiff(
 ): SemanticChange[] {
   return buildStructuredMarkdownDiff(beforeText, afterText, options);
 }
+
+export { structuredMarkdownDiffSteps as semanticDiffSteps };
 
 function renderLocation(container: HTMLElement, change: SemanticChange): void {
   const location = container.createDiv({ cls: "git-note-history-semantic-location" });
@@ -87,11 +91,11 @@ function renderDetails(container: HTMLElement, change: SemanticChange): void {
   }
 }
 
-function renderGroups(
+function* groupSteps(
   container: HTMLElement,
   changes: SemanticChange[],
   options: SemanticDiffRenderOptions = {}
-): void {
+): Steps<void> {
   const groups = container.createDiv({ cls: "git-note-history-semantic-groups" });
   for (const group of semanticGroupOrder()) {
     const grouped = changes.filter((change) => change.group === group);
@@ -102,6 +106,7 @@ function renderGroups(
     header.createSpan({ text: String(grouped.length) });
     const rows = section.createDiv({ cls: "git-note-history-semantic-rows" });
     for (const change of grouped) {
+      yield;
       const row = rows.createDiv({ cls: `git-note-history-semantic-row is-${change.kind}` });
       const marker = row.createSpan({ cls: "git-note-history-semantic-symbol" });
       marker.createSpan({ text: KIND_SYMBOLS[change.kind] });
@@ -134,12 +139,12 @@ export function semanticGroupLabel(group: string): string {
   return tr(group, SEMANTIC_GROUP_EN[group] ?? group);
 }
 
-export function renderSemanticOverview(
+export function* semanticOverviewSteps(
   container: HTMLElement,
   changes: SemanticChange[],
   compact = false,
   options: SemanticDiffRenderOptions = {}
-): void {
+): Steps<void> {
   if (changes.length === 0) return;
   const shell = container.createEl(compact ? "details" : "section", {
     cls: `git-note-history-semantic-overview ${compact ? "is-compact" : "is-full"}`
@@ -155,14 +160,14 @@ export function renderSemanticOverview(
     const count = changes.filter((change) => change.kind === kind).length;
     if (count > 0) metrics.createSpan({ cls: `is-${kind}`, text: `${KIND_LABELS[kind]} ${count}` });
   }
-  renderGroups(shell, changes, options);
+  yield* groupSteps(shell, changes, options);
 }
 
-export function renderSemanticDiff(
+export function* semanticViewSteps(
   container: HTMLElement,
   changes: SemanticChange[],
   options: SemanticDiffRenderOptions = {}
-): void {
+): Steps<void> {
   container.empty();
   container.addClass("git-note-history-semantic-view");
   if (changes.length === 0) {
@@ -172,5 +177,5 @@ export function renderSemanticDiff(
     });
     return;
   }
-  renderSemanticOverview(container, changes, false, options);
+  yield* semanticOverviewSteps(container, changes, false, options);
 }
