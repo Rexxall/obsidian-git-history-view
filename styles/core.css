@@ -3179,3 +3179,34 @@ button.git-note-history-icon-button {
   min-width: 0;
   text-overflow: ellipsis;
 }
+
+/* ---------- Obsidian's own toggle, in the kit's look ----------
+   For this plugin's settings and dialogs only. The knob's place is set here in full: Obsidian has moved
+   it with transform, then with translate, and other plugins that share the .ap class add offsets of their
+   own, which push the knob off the track. */
+:is(.git-note-history-settings, .gnh-modal) .checkbox-container { --gnh-knob-width: 20px; --gnh-knob-left: 0px; --gnh-knob-x: 2px; }
+:is(.git-note-history-settings, .gnh-modal) .checkbox-container.is-enabled { --gnh-knob-x: 18px; }
+/* Pressed: the knob stretches to a 26px capsule inside the track and keeps its 2px margin; it grows away
+   from the end it rests on. Released, it turns round first, then slides. */
+:is(.git-note-history-settings, .gnh-modal) .checkbox-container:not(.is-disabled):active { --gnh-knob-width: 26px; }
+:is(.git-note-history-settings, .gnh-modal) .checkbox-container.is-enabled:not(.is-disabled):active { --gnh-knob-left: -6px; }
+:is(.git-note-history-settings, .gnh-modal).ap.ap .checkbox-container.checkbox-container { width: 40px; height: 24px; border-radius: var(--ap-r-pill); background: var(--ap-fill-strong); box-shadow: none; }
+:is(.git-note-history-settings, .gnh-modal).ap.ap .checkbox-container.checkbox-container.is-enabled { background: var(--ap-accent); }
+/* Repeated classes outrank the list-group and pressed rules of Obsidian and of those plugins. */
+:root :is(.git-note-history-settings, .gnh-modal):is(.git-note-history-settings, .gnh-modal).ap.ap.ap .checkbox-container.checkbox-container.checkbox-container::after {
+  inset: 0 auto 0 var(--gnh-knob-left);
+  width: var(--gnh-knob-width);
+  height: 20px;
+  margin: auto 0;
+  border-radius: var(--ap-r-pill);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.22);
+  opacity: 1;
+  scale: none;
+  transform: none;
+  translate: var(--gnh-knob-x);
+  transition: width var(--ap-press) ease-out, left var(--ap-press) ease-out, translate var(--ap-base) var(--ap-ease-spring) var(--ap-press);
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.git-note-history-settings, .gnh-modal) .checkbox-container.checkbox-container:not(.is-disabled):active { --gnh-knob-width: 20px; --gnh-knob-left: 0px; }
+  :root :is(.git-note-history-settings, .gnh-modal):is(.git-note-history-settings, .gnh-modal).ap.ap.ap .checkbox-container.checkbox-container.checkbox-container::after { transition: none; }
+}
