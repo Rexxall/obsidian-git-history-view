@@ -1,5 +1,5 @@
-import { structuredPatch } from "diff";
 import { tr } from "../i18n";
+import { finish, patchHunkSteps, type Steps } from "./stepped-diff";
 
 export interface ChangeMapItem {
   id: number;
@@ -41,10 +41,14 @@ function headingAt(items: HeadingPosition[], line: number): HeadingPosition | un
 }
 
 export function buildChangeMap(before: string, after: string): ChangeMapItem[] {
+  return finish(changeMapSteps(before, after));
+}
+
+export function* changeMapSteps(before: string, after: string): Steps<ChangeMapItem[]> {
   const beforeHeadings = headings(before);
   const afterHeadings = headings(after);
-  const patch = structuredPatch("before", "after", before, after, "", "", { context: 0 });
-  return patch.hunks.map((hunk, index) => {
+  const hunks = yield* patchHunkSteps(before, after, 0);
+  return hunks.map((hunk, index) => {
     const addedLines = hunk.lines.filter((line) => line.startsWith("+")).length;
     const deletedLines = hunk.lines.filter((line) => line.startsWith("-")).length;
     const heading = headingAt(afterHeadings, Math.max(1, hunk.newStart))

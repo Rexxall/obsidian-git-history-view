@@ -1836,6 +1836,17 @@ button.git-note-history-milestone-badge:hover {
   line-height: 1.6;
 }
 
+.git-note-history-side-grid.is-long {
+  display: block;
+}
+
+.git-note-history-side-piece {
+  display: grid;
+  grid-template-columns:
+    calc(var(--gnh-line-number-digits) + 2 * var(--size-4-2)) minmax(0, 1fr)
+    calc(var(--gnh-line-number-digits) + 2 * var(--size-4-2) + 1px) minmax(0, 1fr);
+}
+
 .git-note-history-line-number,
 .git-note-history-side-line {
   padding: 1px var(--size-4-2);

@@ -39,13 +39,15 @@ import {
   readChangeLandmark,
   renderSideBySideDiff,
   renderUnifiedDiff,
+  type DiffDrawing,
   type HunkRestoreTarget
 } from "../ui/diff-renderer";
 import { createRecoveryBasketItem } from "../recovery-basket/planner";
 import { inspectFrontmatter } from "../knowledge-trace/markdown-source";
 import { createPropertyRecoveryItem } from "../recovery-basket/property-patch";
 import type { RecoveryBasketSource } from "../recovery-basket/types";
-import { buildChangeMap, locateLandmarkInNote, type ChangeMapItem } from "../diff/change-map";
+import { changeMapSteps, locateLandmarkInNote, type ChangeMapItem } from "../diff/change-map";
+import { nextTask, runInSlices, type Steps } from "../diff/stepped-diff";
 import {
   buildRenderedDiff,
   stripFrontmatter,
@@ -191,6 +193,13 @@ export class GitHistoryDetailView extends ItemView {
   private changeMap: ChangeMapItem[] = [];
   private changeMapExpanded = false;
   private currentChangeIndex = 0;
+  /** Changes in the compare being shown, known before they are all drawn. */
+  private changeTotal: number | null = null;
+  /** A change asked for before it was drawn. */
+  private pendingChange: number | null = null;
+  /** Counts drawings, so a newer one stops the one still going on. */
+  private drawing = 0;
+  private heldHeight = 0;
   private narrowLayout = false;
   private resizeObserver: ResizeObserver | null = null;
   private modifyTimer: number | null = null;
@@ -292,6 +301,7 @@ export class GitHistoryDetailView extends ItemView {
   async onClose(): Promise<void> {
     this.clearModifyTimer();
     this.generation += 1;
+    this.drawing += 1;
     this.contentGeneration = -1;
     this.loading = false;
     this.resizeObserver?.disconnect();
@@ -429,9 +439,11 @@ export class GitHistoryDetailView extends ItemView {
         this.historyContext = history.context;
         this.historyLoadedFor = file.path;
       }
+      const changes = await runInSlices(changeMapSteps(baseContent, targetContent), () => generation === this.generation);
+      if (!changes || generation !== this.generation) return;
       this.baseContent = baseContent;
       this.targetContent = targetContent;
-      this.changeMap = buildChangeMap(baseContent, targetContent);
+      this.changeMap = changes.value;
       this.currentChangeIndex = Math.min(this.currentChangeIndex, Math.max(0, this.changeMap.length - 1));
       this.contentGeneration = generation;
     } catch (error) {
@@ -447,6 +459,11 @@ export class GitHistoryDetailView extends ItemView {
 
   private render(): void {
     const container = this.contentEl;
+    this.drawing += 1;
+    this.changeTotal = null;
+    this.pendingChange = null;
+    // A big note is drawn over several slices; until then the page keeps its height so the scroll stays.
+    this.heldHeight = !this.loading && container.scrollTop > 0 ? container.scrollHeight : 0;
     container.empty();
     container.addClass("ap", "gnh-view", "ap-view", "git-note-history-detail-view");
     container.toggleClass("is-compact", this.plugin.settings.density === "compact");
@@ -572,7 +589,8 @@ export class GitHistoryDetailView extends ItemView {
       renderSideBySideDiff(renderTarget, comparison.base, comparison.target, {
         ignoreWhitespace: this.plugin.settings.ignoreWhitespace,
         ignoreBlankLines: this.ignoreBlankLines,
-        changesOnly: this.changesOnly
+        changesOnly: this.changesOnly,
+        ...this.drawingOptions()
       });
     } else if (effectiveMode === "rendered") this.renderRenderedDiff(body);
     else if (effectiveMode === "preview") this.renderPreview(body);
@@ -595,7 +613,6 @@ export class GitHistoryDetailView extends ItemView {
       );
     }
     else this.renderLinkImpact(body, buildLinkImpact(this.baseContent, this.targetContent));
-    this.syncChangeNavigator();
   }
 
   // Once the compare is scrolled the version cards fold away and this one line keeps the context.
@@ -1385,7 +1402,39 @@ export class GitHistoryDetailView extends ItemView {
 
   // Changes as drawn: hiding blank lines or long properties can merge or drop raw diff hunks.
   private changeCount(): number {
-    return this.contentEl.querySelectorAll("[data-change-index]").length;
+    return this.changeTotal ?? 0;
+  }
+
+  private drawingOptions(): DiffDrawing {
+    return {
+      draw: (steps) => void this.drawInSlices(steps),
+      onChangeCount: (count) => {
+        this.changeTotal = count;
+        this.syncChangeNavigator();
+      }
+    };
+  }
+
+  private async drawInSlices(steps: Steps<void>): Promise<void> {
+    const drawing = ++this.drawing;
+    const container = this.contentEl;
+    const height = this.heldHeight || (container.scrollTop > 0 ? container.scrollHeight : 0);
+    this.heldHeight = 0;
+    const body = container.querySelector<HTMLElement>(".git-note-history-review-body");
+    try {
+      const drawn = await runInSlices(steps, () => drawing === this.drawing, () => {
+        if (height > 0) body?.style.setProperty("min-height", `${height}px`);
+        return nextTask();
+      });
+      if (!drawn || drawing !== this.drawing) return;
+      const pending = this.pendingChange;
+      this.pendingChange = null;
+      if (pending !== null) this.scrollToChange(pending);
+    } catch (error) {
+      if (drawing === this.drawing) container.createEl("pre", { cls: "git-note-history-error", text: errorMessage(error) });
+    } finally {
+      if (drawing === this.drawing) body?.style.removeProperty("min-height");
+    }
   }
 
   private syncChangeNavigator(): void {
@@ -1417,6 +1466,7 @@ export class GitHistoryDetailView extends ItemView {
     const label = this.contentEl.querySelector<HTMLElement>(".git-note-history-change-nav-label");
     label?.setText(tr(`变化 ${oneBased} / ${count}`, `Change ${oneBased} / ${count}`));
     const anchor = this.contentEl.querySelector<HTMLElement>(`[data-change-index="${oneBased}"]`);
+    this.pendingChange = anchor ? null : this.currentChangeIndex;
     if (!anchor) return;
     anchor.scrollIntoView({ behavior: "smooth", block: "center" });
     anchor.focus({ preventScroll: true });
@@ -1448,6 +1498,7 @@ export class GitHistoryDetailView extends ItemView {
     renderUnifiedDiff(container, baseContent, targetContent, {
       ignoreWhitespace: this.plugin.settings.ignoreWhitespace,
       ignoreBlankLines: this.ignoreBlankLines,
+      ...this.drawingOptions(),
       ...(canRestoreHunk || canCollectHunk
         ? {
             ...(canRestoreHunk

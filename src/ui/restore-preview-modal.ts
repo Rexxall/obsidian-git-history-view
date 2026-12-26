@@ -1,5 +1,4 @@
 import { App, Component, MarkdownRenderer, Modal, Setting, TFile, setIcon } from "obsidian";
-import { diffLines } from "diff";
 import { buildLinkImpact } from "../analysis/link-impact";
 import {
   buildRecoveryImpactWave,
@@ -8,6 +7,7 @@ import {
 } from "../analysis/recovery-impact";
 import { buildSemanticDiff, semanticGroupLabel } from "../diff/semantic-diff";
 import type { RestoreScope } from "../models";
+import { finish, linePartSteps } from "../diff/stepped-diff";
 import { tr } from "../i18n";
 
 export interface RestorePreviewOptions {
@@ -26,10 +26,9 @@ export interface RestorePreviewOptions {
 function lineStats(before: string, after: string): { added: number; deleted: number } {
   let added = 0;
   let deleted = 0;
-  for (const part of diffLines(before, after)) {
-    const count = Math.max(0, part.count ?? part.value.split(/\r?\n/).length - 1);
-    if (part.added) added += count;
-    if (part.removed) deleted += count;
+  for (const part of finish(linePartSteps(before, after))) {
+    if (part.added) added += part.count;
+    if (part.removed) deleted += part.count;
   }
   return { added, deleted };
 }

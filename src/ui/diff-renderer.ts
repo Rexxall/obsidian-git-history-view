@@ -1,15 +1,26 @@
-import { applyPatch, diffArrays, diffLines, diffWordsWithSpace, structuredPatch } from "diff";
+import { applyPatch, diffWordsWithSpace } from "diff";
 import { joinParagraphs, paragraphTokens } from "../diff/paragraphs";
 import type { RecoveryPatchHunk } from "../recovery-basket/types";
 import { tr } from "../i18n";
 import type { ChangeLandmark } from "../diff/change-map";
+import { arrayPartSteps, finish, linePartSteps, patchHunkSteps, type PatchHunk, type Steps } from "../diff/stepped-diff";
 
 const CONTEXT_LINE_COUNT = 3;
 const COLLAPSE_THRESHOLD = 14;
 const LONG_PROPERTY_CHARACTER_THRESHOLD = 800;
 const LONG_PROPERTY_LINE_THRESHOLD = 12;
+/** A longer block is laid out in pieces of this many lines, so drawing it can pause in between. */
+const BLOCK_PIECE_LINES = 100;
+const SIDE_PIECE_ROWS = 100;
 
-export interface UnifiedDiffOptions {
+export interface DiffDrawing {
+  /** Runs the drawing; without it everything is drawn at once. */
+  draw?: (steps: Steps<void>) => void;
+  /** Told how many changes there are before they are drawn. */
+  onChangeCount?: (count: number) => void;
+}
+
+export interface UnifiedDiffOptions extends DiffDrawing {
   ignoreWhitespace: boolean;
   ignoreBlankLines?: boolean;
   onRestoreHunk?: (targetContent: string, hunkNumber: number) => void | Promise<void>;
@@ -17,7 +28,7 @@ export interface UnifiedDiffOptions {
   onLocateLine?: (line: number) => void | Promise<void>;
 }
 
-export interface SideBySideDiffOptions {
+export interface SideBySideDiffOptions extends DiffDrawing {
   ignoreWhitespace: boolean;
   ignoreBlankLines: boolean;
   changesOnly: boolean;
@@ -162,7 +173,11 @@ export function compactLongFrontmatterPair(
 // Restore works on the raw text whatever the display hides; with blank lines hidden,
 // changes that only add or remove blank lines are left out because they are not shown either.
 export function restorableHunks(historicalText: string, currentText: string, ignoreBlankLines: boolean): HunkRestoreTarget[] {
-  const targets = buildHunkRestoreTargets(historicalText, currentText);
+  return finish(restorableHunkSteps(historicalText, currentText, ignoreBlankLines));
+}
+
+function* restorableHunkSteps(historicalText: string, currentText: string, ignoreBlankLines: boolean): Steps<HunkRestoreTarget[]> {
+  const targets = yield* hunkRestoreTargetSteps(historicalText, currentText);
   if (!ignoreBlankLines) return targets;
   return targets.filter((target) => withoutBlankLines(target.currentBlock) !== withoutBlankLines(target.historicalBlock));
 }
@@ -171,12 +186,17 @@ export function buildHunkRestoreTargets(
   historicalText: string,
   currentText: string
 ): HunkRestoreTarget[] {
+  return finish(hunkRestoreTargetSteps(historicalText, currentText));
+}
+
+function* hunkRestoreTargetSteps(historicalText: string, currentText: string): Steps<HunkRestoreTarget[]> {
   // Each change is restored on its own. Changes are found paragraph by paragraph first: a plain
   // line diff can pair blank lines across two unrelated edits ("removed a sentence here, added an
   // ending there") and turn them into one block, so restoring the sentence would drop the ending.
   const targets: HunkRestoreTarget[] = [];
-  for (const targetContent of separateChangeTargets(currentText, historicalText)) {
-    const patch = localPatch(currentText, targetContent);
+  for (const targetContent of yield* separateChangeTargetSteps(currentText, historicalText)) {
+    yield;
+    const patch = yield* localPatchSteps(currentText, targetContent);
     if (!patch) continue;
     const hunk = patch;
     const lines = hunk.lines;
@@ -213,10 +233,7 @@ export function buildHunkRestoreTargets(
  * The one hunk turning the current text into a target that differs from it in one place. Only the
  * differing region and three lines around it are diffed, so a long note with many changes stays fast.
  */
-function localPatch(
-  currentText: string,
-  targetContent: string
-): { oldStart: number; oldLines: number; newStart: number; newLines: number; lines: string[] } | null {
+function* localPatchSteps(currentText: string, targetContent: string): Steps<PatchHunk | null> {
   if (currentText === targetContent) return null;
   let start = 0;
   const shortest = Math.min(currentText.length, targetContent.length);
@@ -245,16 +262,8 @@ function localPatch(
     toTarget = nextTarget + 1;
   }
   const offset = countNewlines(currentText, from);
-  const windowPatch = structuredPatch("current", "historical", currentText.slice(from, toCurrent), targetContent.slice(from, toTarget), "", "", { context: 1000 });
-  const hunk = windowPatch.hunks[0];
-  if (!hunk) return null;
-  return {
-    oldStart: hunk.oldStart + offset,
-    oldLines: hunk.oldLines,
-    newStart: hunk.newStart + offset,
-    newLines: hunk.newLines,
-    lines: [...hunk.lines]
-  };
+  const [hunk] = yield* patchHunkSteps(currentText.slice(from, toCurrent), targetContent.slice(from, toTarget), 1000);
+  return hunk ? { ...hunk, oldStart: hunk.oldStart + offset, newStart: hunk.newStart + offset } : null;
 }
 
 function countNewlines(text: string, end: number): number {
@@ -264,10 +273,10 @@ function countNewlines(text: string, end: number): number {
 }
 
 /** The note as it would be with each separate change taken back on its own. */
-function separateChangeTargets(currentText: string, historicalText: string): string[] {
+function* separateChangeTargetSteps(currentText: string, historicalText: string): Steps<string[]> {
   const current = paragraphTokens(currentText);
   const historical = paragraphTokens(historicalText);
-  const changes = diffArrays(current, historical, { comparator: (a, b) => a.trim() === b.trim() });
+  const changes = yield* arrayPartSteps(current, historical, (paragraph) => paragraph.trim());
   const runs: Array<{ start: number; removed: string[]; added: string[] }> = [];
   let index = 0;
   let historicalIndex = 0;
@@ -300,23 +309,25 @@ function separateChangeTargets(currentText: string, historicalText: string): str
 
   const targets: string[] = [];
   for (const { start, removed, added } of runs) {
+    yield;
     const before = current.slice(0, start).join("");
     const after = current.slice(start + removed.length).join("");
     const oldPart = removed.join("");
     const newPart = added.join("");
     // A changed paragraph may hold several separate line edits; each stays its own change.
-    const pieces = removed.length && added.length ? splitByLines(oldPart, newPart) : [newPart];
+    const pieces = removed.length && added.length ? yield* splitByLineSteps(oldPart, newPart) : [newPart];
     for (const piece of pieces) targets.push(joinParagraphs(before, piece, after, currentText));
   }
   return targets;
 }
 
-function splitByLines(oldPart: string, newPart: string): string[] {
-  const patch = structuredPatch("old", "new", oldPart, newPart, "", "", { context: 0 });
-  if (patch.hunks.length <= 1) return [newPart];
+function* splitByLineSteps(oldPart: string, newPart: string): Steps<string[]> {
+  const hunks = yield* patchHunkSteps(oldPart, newPart, 0);
+  if (hunks.length <= 1) return [newPart];
   const pieces: string[] = [];
-  for (const hunk of patch.hunks) {
-    const applied = applyPatch(oldPart, { ...patch, hunks: [hunk] });
+  for (const hunk of hunks) {
+    yield;
+    const applied = applyPatch(oldPart, { oldFileName: "old", newFileName: "new", oldHeader: "", newHeader: "", hunks: [hunk] });
     if (applied !== false) pieces.push(applied);
   }
   return pieces.length ? pieces : [newPart];
@@ -348,30 +359,46 @@ export function readChangeLandmark(element: HTMLElement): ChangeLandmark | null 
 
 const lastNonBlank = (lines: string[]): string | undefined => [...lines].reverse().find((line) => line.trim());
 
-function appendTextBlock(
+/** Calls back for each run of lines, with an element of its own when the block is long. */
+function* blockPieceSteps(block: HTMLElement, lineCount: number, fill: (element: HTMLElement, from: number, to: number) => void): Steps<void> {
+  for (let from = 0; from < lineCount; from += BLOCK_PIECE_LINES) {
+    yield;
+    fill(lineCount > BLOCK_PIECE_LINES ? block.createDiv() : block, from, Math.min(from + BLOCK_PIECE_LINES, lineCount));
+  }
+}
+
+function* longTextSteps(block: HTMLElement, value: string): Steps<void> {
+  const lines = value.split(/(?<=\n)/);
+  yield* blockPieceSteps(block, lines.length, (element, from, to) => element.appendText(lines.slice(from, to).join("")));
+}
+
+function* textBlockSteps(
   container: HTMLElement,
   value: string,
   className: string,
   changeIndex?: number,
   landmark?: ChangeLandmark,
   pair?: { other: string; side: "old" | "new"; ignoreWhitespace?: boolean }
-): void {
+): Steps<void> {
   const block = container.createEl("pre", { cls: `git-note-history-diff-block ${className}` });
   if (changeIndex !== undefined) markChangeAnchor(block, changeIndex, landmark);
   if (!pair) {
-    block.setText(value);
+    yield* longTextSteps(block, value);
     return;
   }
   // An edited line next to its new form: mark the words that changed, line by line.
   const mine = splitDisplayLines(value);
   const theirs = splitDisplayLines(pair.other);
-  mine.forEach((line, i) => {
-    if (i > 0) block.appendText("\n");
-    const other = theirs[i] ?? "";
-    if (pair.side === "old") renderWordLine(block, line, other, "old", pair.ignoreWhitespace);
-    else renderWordLine(block, other, line, "new", pair.ignoreWhitespace);
-  });
-  if (value.endsWith("\n")) block.appendText("\n");
+  let piece: HTMLElement = block;
+  for (let index = 0; index < mine.length; index += 1) {
+    yield;
+    if (mine.length > BLOCK_PIECE_LINES && index % BLOCK_PIECE_LINES === 0) piece = block.createDiv();
+    const line = mine[index]!;
+    const other = theirs[index] ?? "";
+    if (pair.side === "old") renderWordLine(piece, line, other, "old", pair.ignoreWhitespace);
+    else renderWordLine(piece, other, line, "new", pair.ignoreWhitespace);
+    if (index < mine.length - 1 || value.endsWith("\n")) piece.appendText("\n");
+  }
 }
 
 function renderNoChanges(
@@ -405,10 +432,10 @@ export function withoutBlankLines(value: string): string {
   return `${filtered.join(newline)}${trailingNewline && filtered.length > 0 ? newline : ""}`;
 }
 
-function renderUnchangedBlock(container: HTMLElement, value: string): void {
+function* unchangedBlockSteps(container: HTMLElement, value: string): Steps<void> {
   const lines = value.split("\n");
   if (lines.length <= COLLAPSE_THRESHOLD) {
-    appendTextBlock(container, value, "is-unchanged");
+    yield* textBlockSteps(container, value, "is-unchanged");
     return;
   }
 
@@ -416,12 +443,12 @@ function renderUnchangedBlock(container: HTMLElement, value: string): void {
   const trailing = "\n" + lines.slice(-CONTEXT_LINE_COUNT).join("\n");
   const hidden = lines.slice(CONTEXT_LINE_COUNT, -CONTEXT_LINE_COUNT).join("\n");
 
-  appendTextBlock(container, leading, "is-unchanged");
+  yield* textBlockSteps(container, leading, "is-unchanged");
   const reveal = container.createEl("button", {
     cls: "git-note-history-diff-reveal",
     text: tr(`展开 ${lines.length - CONTEXT_LINE_COUNT * 2} 行未修改内容`, `Show ${lines.length - CONTEXT_LINE_COUNT * 2} unchanged lines`)
   });
-  appendTextBlock(container, trailing, "is-unchanged");
+  yield* textBlockSteps(container, trailing, "is-unchanged");
 
   reveal.addEventListener("click", () => {
     const expanded = createEl("pre", { cls: "git-note-history-diff-block is-unchanged" });
@@ -430,24 +457,25 @@ function renderUnchangedBlock(container: HTMLElement, value: string): void {
   });
 }
 
-function renderHunkActions(
+function* hunkActionSteps(
   container: HTMLElement,
   historicalText: string,
   currentText: string,
   options: UnifiedDiffOptions
-): void {
+): Steps<void> {
   if (
     !options.onRestoreHunk
     && !options.onAddHunkToBasket
     && !options.onLocateLine
   ) return;
-  const targets = restorableHunks(historicalText, currentText, options.ignoreBlankLines === true);
+  const targets = yield* restorableHunkSteps(historicalText, currentText, options.ignoreBlankLines === true);
   if (targets.length === 0) return;
 
   const section = container.createDiv({ cls: "git-note-history-hunks" });
   section.createEl("h6", { text: tr("局部恢复", "Partial restore") });
 
-  targets.forEach((target) => {
+  for (const target of targets) {
+    yield;
     const card = section.createDiv({ cls: "git-note-history-hunk" });
     const header = card.createDiv({ cls: "git-note-history-hunk-header" });
     header.createSpan({ text: tr(`变更块 ${target.hunkNumber} · 当前第 ${target.currentStart} 行附近`, `Change ${target.hunkNumber} · near line ${target.currentStart}`) });
@@ -484,18 +512,18 @@ function renderHunkActions(
     const shown = (lines: string[]) => lines.filter((line) => line.trim() !== "").join("\n");
     if (shown(back)) {
       card.createDiv({ cls: "git-note-history-hunk-label", text: tr("恢复后加回", "Comes back") });
-      card.createEl("pre", { cls: "git-note-history-hunk-preview is-back", text: shown(back) });
+      yield* longTextSteps(card.createEl("pre", { cls: "git-note-history-hunk-preview is-back" }), shown(back));
     }
     if (shown(gone)) {
       card.createDiv({ cls: "git-note-history-hunk-label", text: tr("恢复后去掉", "Goes away") });
-      card.createEl("pre", { cls: "git-note-history-hunk-preview is-gone", text: shown(gone) });
+      yield* longTextSteps(card.createEl("pre", { cls: "git-note-history-hunk-preview is-gone" }), shown(gone));
     }
     if (!shown(back) && !shown(gone)) {
       card.createEl("pre", { cls: "git-note-history-hunk-preview", text: tr("只改了空行", "Only blank lines change") });
     } else if (shown(back).replace(/\s+/g, "") === shown(gone).replace(/\s+/g, "")) {
       card.createDiv({ cls: "git-note-history-hunk-label", text: tr("文字相同，只改了空格或换行", "Same words; only spaces or line breaks change") });
     }
-  });
+  }
 }
 
 export function renderUnifiedDiff(
@@ -504,14 +532,24 @@ export function renderUnifiedDiff(
   currentText: string,
   options: UnifiedDiffOptions
 ): void {
+  (options.draw ?? finish)(unifiedDiffSteps(container, historicalText, currentText, options));
+}
+
+function* unifiedDiffSteps(
+  container: HTMLElement,
+  historicalText: string,
+  currentText: string,
+  options: UnifiedDiffOptions
+): Steps<void> {
   container.empty();
   const historicalDisplay = options.ignoreBlankLines ? withoutBlankLines(historicalText) : historicalText;
   const currentDisplay = options.ignoreBlankLines ? withoutBlankLines(currentText) : currentText;
   if (comparableText(historicalDisplay, options.ignoreWhitespace) === comparableText(currentDisplay, options.ignoreWhitespace)) {
+    options.onChangeCount?.(0);
     renderNoChanges(container, options);
     return;
   }
-  const parts = diffLines(historicalDisplay, currentDisplay, { ignoreWhitespace: options.ignoreWhitespace });
+  const parts = yield* linePartSteps(historicalDisplay, currentDisplay, options.ignoreWhitespace);
   // Blank lines may be hidden here, so landmarks carry text; the line number is only a rough hint.
   const landmarks: ChangeLandmark[] = [];
   let before = "";
@@ -530,6 +568,7 @@ export function renderUnifiedDiff(
     landmarks.push({ text: added.find((line) => line.trim()) ?? "", before, line: rightLine });
     rightLine += added.length;
   }
+  options.onChangeCount?.(landmarks.length);
 
   let changeIndex = 0;
   let insideChange = false;
@@ -545,7 +584,7 @@ export function renderUnifiedDiff(
         && splitDisplayLines(partner.value).length === splitDisplayLines(part.value).length
         ? { other: partner.value, side: part.removed ? "old" as const : "new" as const, ignoreWhitespace: options.ignoreWhitespace }
         : undefined;
-      appendTextBlock(
+      yield* textBlockSteps(
         container,
         part.value,
         part.added ? "is-added" : "is-removed",
@@ -555,11 +594,11 @@ export function renderUnifiedDiff(
       );
     } else {
       insideChange = false;
-      renderUnchangedBlock(container, part.value);
+      yield* unchangedBlockSteps(container, part.value);
     }
   }
 
-  renderHunkActions(container, historicalText, currentText, options);
+  yield* hunkActionSteps(container, historicalText, currentText, options);
 }
 
 const CJK = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/;
@@ -641,17 +680,17 @@ export function buildSideRows(
   newText: string,
   options: Pick<SideBySideDiffOptions, "ignoreWhitespace" | "ignoreBlankLines">
 ): SideRow[] {
+  return finish(sideRowSteps(oldText, newText, options));
+}
+
+function* sideRowSteps(
+  oldText: string,
+  newText: string,
+  options: Pick<SideBySideDiffOptions, "ignoreWhitespace" | "ignoreBlankLines">
+): Steps<SideRow[]> {
   const oldLines = sourceLines(oldText, options.ignoreBlankLines);
   const newLines = sourceLines(newText, options.ignoreBlankLines);
-  const parts = diffArrays(
-    oldLines,
-    newLines,
-    {
-      comparator: (oldLine, newLine) =>
-        comparableText(oldLine.text, options.ignoreWhitespace)
-          === comparableText(newLine.text, options.ignoreWhitespace)
-    }
-  );
+  const parts = yield* arrayPartSteps(oldLines, newLines, (line) => comparableText(line.text, options.ignoreWhitespace));
   const rows: SideRow[] = [];
   let changeIndex = 0;
   let oldOffset = 0;
@@ -753,9 +792,19 @@ export function renderSideBySideDiff(
   newText: string,
   options: SideBySideDiffOptions
 ): void {
+  (options.draw ?? finish)(sideBySideSteps(container, oldText, newText, options));
+}
+
+function* sideBySideSteps(
+  container: HTMLElement,
+  oldText: string,
+  newText: string,
+  options: SideBySideDiffOptions
+): Steps<void> {
   container.empty();
-  const rows = buildSideRows(oldText, newText, options);
+  const rows = yield* sideRowSteps(oldText, newText, options);
   if (rows.every((row) => row.kind === "same")) {
+    options.onChangeCount?.(0);
     renderNoChanges(container, options);
     return;
   }
@@ -778,20 +827,36 @@ export function renderSideBySideDiff(
     landmarks.set(row.changeIndex, landmark);
     lastRightLine = row.newLineNumber ?? lastRightLine;
   }
+  options.onChangeCount?.(landmarks.size);
+
+  // A long compare is a stack of short grids: adding rows to one grid lays all of them out again.
+  // The number columns get their width up front, so the pieces line up.
+  const long = rows.length > SIDE_PIECE_ROWS * 2;
+  if (long) {
+    const last = Math.max(...[oldText, newText].map((text) => text.split("\n").length));
+    grid.addClass("is-long");
+    grid.style.setProperty("--gnh-line-number-digits", `${Math.max(2, String(last).length)}ch`);
+  }
+  let piece: HTMLElement | null = null;
+  const rowParent = (): HTMLElement => {
+    if (!long) return grid;
+    if (!piece || piece.childElementCount >= SIDE_PIECE_ROWS * 4) piece = grid.createDiv({ cls: "git-note-history-side-piece" });
+    return piece;
+  };
 
   const renderRow = (row: SideRow) => {
-    grid.createDiv({
+    rowParent().createDiv({
       cls: `git-note-history-line-number is-${row.kind} is-base-side`,
       text: row.oldLineNumber?.toString() ?? ""
     });
-    const oldCell = grid.createDiv({
+    const oldCell = rowParent().createDiv({
       cls: `git-note-history-side-line is-${row.kind} is-base-side`
     });
-    grid.createDiv({
+    rowParent().createDiv({
       cls: `git-note-history-line-number is-${row.kind} is-target-side`,
       text: row.newLineNumber?.toString() ?? ""
     });
-    const newCell = grid.createDiv({
+    const newCell = rowParent().createDiv({
       cls: `git-note-history-side-line is-${row.kind} is-target-side`
     });
     if (row.changeIndex !== undefined && !renderedAnchors.has(row.changeIndex)) {
@@ -809,23 +874,26 @@ export function renderSideBySideDiff(
   };
 
   const renderOmitted = (count: number): void => {
-    grid.createDiv({
+    rowParent().createDiv({
       cls: "git-note-history-side-omitted",
       text: tr(`⋯ ${count} 行未变`, `⋯ ${count} unchanged ${count === 1 ? "line" : "lines"}`)
     });
   };
 
-  const renderRows = (collapseUnchanged: boolean) => {
+  const rowSteps = function* (collapseUnchanged: boolean): Steps<void> {
     grid.empty();
+    piece = null;
     renderedAnchors.clear();
     if (options.changesOnly) {
       for (const item of buildFocusedSideItems(rows)) {
+        yield;
         if (item.kind === "omitted") renderOmitted(item.count);
         else renderRow(item.row);
       }
       return;
     }
     for (let index = 0; index < rows.length;) {
+      yield;
       if (!collapseUnchanged || rows[index]?.kind !== "same") {
         renderRow(rows[index]!);
         index += 1;
@@ -838,20 +906,20 @@ export function renderSideBySideDiff(
         for (let cursor = index; cursor < end; cursor += 1) renderRow(rows[cursor]!);
       } else {
         for (let cursor = index; cursor < index + CONTEXT_LINE_COUNT; cursor += 1) renderRow(rows[cursor]!);
-        const reveal = grid.createEl("button", {
+        const reveal = rowParent().createEl("button", {
           cls: "git-note-history-side-reveal",
           text: tr(`⋯ ${runLength - CONTEXT_LINE_COUNT * 2} 行未变`, `⋯ ${runLength - CONTEXT_LINE_COUNT * 2} unchanged lines`),
           attr: {
             "aria-label": tr(`展开 ${runLength - CONTEXT_LINE_COUNT * 2} 行未修改内容`, `Show ${runLength - CONTEXT_LINE_COUNT * 2} unchanged lines`)
           }
         });
-        reveal.addEventListener("click", () => renderRows(false));
+        reveal.addEventListener("click", () => (options.draw ?? finish)(rowSteps(false)));
         for (let cursor = end - CONTEXT_LINE_COUNT; cursor < end; cursor += 1) renderRow(rows[cursor]!);
       }
       index = end;
     }
   };
-  renderRows(true);
+  yield* rowSteps(true);
 }
 
 export function renderTextDiff(container: HTMLElement, oldText: string, newText: string): void {
