@@ -72,6 +72,7 @@ import {
   REVIEW_STATE_KEY_SEPARATOR,
   rehomeMovedRepositoryStates
 } from "./persistence/plugin-data";
+import { isPluginData, readDataFile, setDataFileAside } from "./persistence/data-file";
 import { BlockAgeModal } from "./ui/block-age-modal";
 import {
   markReviewInboxItemState,
@@ -211,7 +212,7 @@ export default class GitNoteHistoryPlugin extends Plugin {
   private fileReviewStates: Record<string, FileReviewState> = {};
   private reviewInboxCheckpoints: Record<string, ReviewInboxCheckpoint> = {};
   private dataOperationQueue: Promise<void> = Promise.resolve();
-  /** Set while the data file belongs to a newer version of the plugin; nothing is saved over it. */
+  /** Set while the data file belongs to a newer version of the plugin or can be neither read nor copied; nothing is saved over it. */
   private newerDataError = "";
   private detailOpenGeneration = 0;
   private pendingDetailLeaf: Promise<WorkspaceLeaf> | null = null;
@@ -3186,8 +3187,11 @@ export default class GitNoteHistoryPlugin extends Plugin {
   async onExternalSettingsChange(): Promise<void> {
     await this.enqueueDataOperation(async () => {
       const undoStack = this.undoStack;
+      const rawData: unknown = await this.loadData();
+      // Half written or gone for a moment: what is in memory stays, and the finished file is told again.
+      if (!isPluginData(rawData)) return;
       try {
-        await this.readPluginData();
+        this.applyPluginData(rawData);
       } catch (error) {
         console.error("Git Note History could not read its data after an outside change", error);
         return;
@@ -3201,12 +3205,24 @@ export default class GitNoteHistoryPlugin extends Plugin {
   }
 
   private async loadPluginData(): Promise<void> {
-    if (await this.readPluginData()) await this.savePluginData();
+    let read: Awaited<ReturnType<typeof setDataFileAside>> = await readDataFile(() => this.loadData());
+    if (read.state === "unreadable") {
+      const directory = this.manifest.dir ?? `${this.app.vault.configDir}/plugins/${this.manifest.id}`;
+      read = await setDataFileAside(this.app.vault.adapter, directory, new Date().toISOString().slice(0, 10));
+    }
+    const older = this.applyPluginData(read.state === "ok" ? read.data : null);
+    if (read.state === "ok") {
+      if (older) await this.savePluginData();
+    } else if (read.state === "aside" && read.backup) {
+      new Notice(tr(`Git Note History：数据文件读不出来，先用默认设置；原文件已另存为 ${read.backup}。`, `Git Note History: the data file could not be read, so defaults are in use. The original is kept as ${read.backup}.`), 15000);
+    } else if (read.state === "unreadable") {
+      this.newerDataError = tr("Git Note History：数据文件读不出来，也没能另存一份。为避免盖掉原文件，暂不保存任何更改。", "Git Note History: the data file could not be read or copied. Nothing will be saved, so the original is not overwritten.");
+      new Notice(this.newerDataError, 15000);
+    }
   }
 
-  /** Reads the data file into memory; true when it was in an older format and should be saved again. */
-  private async readPluginData(): Promise<boolean> {
-    const rawData: unknown = await this.loadData();
+  /** Puts the file's data in memory; true when it was in an older format and should be saved again. */
+  private applyPluginData(rawData: unknown): boolean {
     const previousSchema = rawData && typeof rawData === "object"
       ? (rawData as { schemaVersion?: unknown }).schemaVersion
       : undefined;
