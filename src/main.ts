@@ -67,6 +67,8 @@ import {
 } from "./history/milestones";
 import {
   CURRENT_DATA_SCHEMA_VERSION,
+  type DeviceRecords,
+  mergeDeviceRecords,
   migratePluginData,
   migrateReviewStatePath,
   REVIEW_STATE_KEY_SEPARATOR,
@@ -3186,22 +3188,25 @@ export default class GitNoteHistoryPlugin extends Plugin {
    */
   async onExternalSettingsChange(): Promise<void> {
     await this.enqueueDataOperation(async () => {
-      const undoStack = this.undoStack;
       const rawData: unknown = await this.loadData();
       // Half written or gone for a moment: what is in memory stays, and the finished file is told again.
       if (!isPluginData(rawData)) return;
+      const memory = this.deviceRecords();
       try {
         this.applyPluginData(rawData);
       } catch (error) {
         console.error("Git Note History could not read its data after an outside change", error);
         return;
       }
-      // Undo copies of restores made here may be the only copy of what a note held before.
-      const known = new Set(this.undoStack.map((snapshot) => snapshot.id));
-      this.undoStack = [...this.undoStack, ...undoStack.filter((snapshot) => !known.has(snapshot.id))]
-        .sort((left, right) => left.createdAt.localeCompare(right.createdAt));
+      // Only in memory: writing here would make two devices answer each other for ever. The next save holds it.
+      Object.assign(this, mergeDeviceRecords(this.deviceRecords(), memory));
     });
     this.refreshOpenViews();
+  }
+
+  private deviceRecords(): DeviceRecords {
+    const { undoStack, restoreReceipts, recoveryBaskets, historicalSandboxes, localSnapshots, reviewAnnotations } = this;
+    return { undoStack, restoreReceipts, recoveryBaskets, historicalSandboxes, localSnapshots, reviewAnnotations };
   }
 
   private async loadPluginData(): Promise<void> {

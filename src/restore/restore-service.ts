@@ -1,15 +1,12 @@
 import { App, Notice, TFile } from "obsidian";
 import { contentFingerprint } from "../history/version-groups";
-import { remapVaultPath } from "../persistence/plugin-data";
+import { MAX_RECEIPTS, MAX_UNDO_STEPS, remapVaultPath } from "../persistence/plugin-data";
 import type {
   RestoreOptions,
   RestoreReceipt,
   UndoSnapshot
 } from "../models";
 import { tr } from "../i18n";
-
-const MAX_UNDO_STEPS = 12;
-const MAX_RECEIPTS = 60;
 
 export class ConcurrentNoteChangeError extends Error {
   constructor() {

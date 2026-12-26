@@ -23,6 +23,8 @@ import { normalizeReviewAnnotations } from "../annotations/review-annotations";
 import { tr } from "../i18n";
 
 export const CURRENT_DATA_SCHEMA_VERSION = 6;
+export const MAX_UNDO_STEPS = 12;
+export const MAX_RECEIPTS = 60;
 export const REVIEW_STATE_KEY_SEPARATOR = "\u001f";
 
 export function reviewStateKey(context: GitRepositoryContext): string {
@@ -402,6 +404,61 @@ export function migratePluginData(value: unknown): PersistedPluginData {
     historicalSandboxes: normalizeHistoricalSandboxes(candidate.historicalSandboxes),
     localSnapshots: normalizeLocalSnapshots(candidate.localSnapshots),
     reviewAnnotations: normalizeReviewAnnotations(candidate.reviewAnnotations)
+  };
+}
+
+/** Every record of both sides by id. Of one held twice the later edit stays; without one, the file's. */
+function unionById<T extends { id: string; updatedAt?: string }>(file: readonly T[], memory: readonly T[]): T[] {
+  const records = new Map(file.map((record) => [record.id, record]));
+  for (const record of memory) {
+    const known = records.get(record.id);
+    if (!known || (record.updatedAt ?? "") > (known.updatedAt ?? "")) records.set(record.id, record);
+  }
+  return [...records.values()];
+}
+
+export type DeviceRecords = Required<Pick<
+  PersistedPluginData,
+  "undoStack" | "restoreReceipts" | "recoveryBaskets" | "historicalSandboxes" | "localSnapshots" | "reviewAnnotations"
+>>;
+
+const RECEIPT_PROGRESS = { applied: 0, superseded: 1, undone: 2 };
+
+/**
+ * The file another device wrote, plus the records only this device still holds: a snapshot or undo
+ * copy may be the only copy of a note's text. A record deleted there comes back from here; losing one
+ * nobody deleted would be worse. The usual limits apply, newest first.
+ */
+export function mergeDeviceRecords(file: DeviceRecords, memory: DeviceRecords): DeviceRecords {
+  const receipts = new Map(file.restoreReceipts.map((receipt) => [receipt.id, receipt]));
+  for (const receipt of memory.restoreReceipts) {
+    const known = receipts.get(receipt.id);
+    if (!known || RECEIPT_PROGRESS[receipt.status] > RECEIPT_PROGRESS[known.status]) receipts.set(receipt.id, receipt);
+  }
+  const baskets: Record<string, RecoveryBasketState> = {};
+  for (const basket of unionById(Object.values(file.recoveryBaskets), Object.values(memory.recoveryBaskets))) {
+    const known = baskets[basket.filePath];
+    if (!known || basket.updatedAt > known.updatedAt) baskets[basket.filePath] = basket;
+  }
+  const byId = <T extends { id: string; updatedAt?: string }>(
+    fromFile: Record<string, T>,
+    fromMemory: Record<string, T>
+  ): Record<string, T> => Object.fromEntries(
+    unionById(Object.values(fromFile), Object.values(fromMemory)).map((record) => [record.id, record])
+  );
+  return {
+    // A restore undone on either device cannot be undone again.
+    undoStack: unionById(file.undoStack, memory.undoStack)
+      .filter((snapshot) => receipts.get(snapshot.id)?.status !== "undone")
+      .sort((left, right) => left.createdAt.localeCompare(right.createdAt))
+      .slice(-MAX_UNDO_STEPS),
+    restoreReceipts: [...receipts.values()]
+      .sort((left, right) => right.createdAt.localeCompare(left.createdAt))
+      .slice(0, MAX_RECEIPTS),
+    recoveryBaskets: baskets,
+    historicalSandboxes: byId(file.historicalSandboxes, memory.historicalSandboxes),
+    localSnapshots: normalizeLocalSnapshots(byId(file.localSnapshots, memory.localSnapshots)),
+    reviewAnnotations: normalizeReviewAnnotations(byId(file.reviewAnnotations, memory.reviewAnnotations))
   };
 }
 
