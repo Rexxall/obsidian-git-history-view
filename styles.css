@@ -9084,6 +9084,30 @@ button.git-note-history-graph-machine-relation:hover {
   transform: scale(0.96);
 }
 
+/* These buttons hold several lines. Obsidian keeps buttons one line high and unwrapped, so long note names ran out of the card. */
+.ap.git-note-history-view .git-note-history-path-event,
+.ap.git-note-history-view .git-note-history-effective-member {
+  justify-content: flex-start;
+  height: auto;
+  padding-block: 8px;
+  border-radius: var(--ap-r-field);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.ap.git-note-history-view .git-note-history-path-event {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* The arrow stays beside the new name, however long that name is. */
+.ap.git-note-history-view .git-note-history-path-arrow + span {
+  max-width: calc(100% - 24px);
+}
+
+.ap.git-note-history-view .git-note-history-effective-member > span {
+  min-width: 0;
+}
+
 /* The capsule rule above drops Obsidian's focus shadow; keyboard users still need to see where Enter goes. */
 .modal.ap-modal:where(.gnh-modal) button:focus-visible {
   outline: 2px solid var(--ap-accent);

@@ -31,6 +31,13 @@ describe("timeline style contract", () => {
     }
   });
 
+  it("lets buttons that hold note names and sentences wrap and grow", () => {
+    const wrapping = glass.match(/\.git-note-history-path-event,\n[^{]*\.git-note-history-effective-member \{([^}]+)\}/)?.[1] ?? "";
+    expect(wrapping).toContain("height: auto");
+    expect(wrapping).toContain("white-space: normal");
+    expect(wrapping).toContain("overflow-wrap: anywhere");
+  });
+
   it("shows keyboard focus on the row instead of the hidden button", () => {
     expect(rule(".git-note-history-commit.is-focus-visible")).toContain("box-shadow");
   });
