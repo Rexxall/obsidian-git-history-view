@@ -845,7 +845,8 @@ export class GitClient {
       throw new GitCommandError(tr("Git 提交哈希格式无效。", "Invalid Git commit hash."));
     }
 
-    return this.runGit(repositoryRoot, ["show", `${commitHash}:${historicalPath}`]);
+    // The closing `--`: without it, a missing path with brackets in its name is taken for a pattern and reads as empty.
+    return this.runGit(repositoryRoot, ["show", `${commitHash}:${historicalPath}`, "--"]);
   }
 
   /** The last commit, whichever files it touched (a note's log leaves merges out). */
@@ -2368,7 +2369,7 @@ export class GitClient {
   ): Promise<GitLineStats> {
     // Renamed and not committed: count the edits against the old path, not the whole note as new.
     if (renamedFrom) {
-      const before = await this.runGit(context.repositoryRoot, ["show", `HEAD:${renamedFrom}`]).catch(() => null);
+      const before = await this.runGit(context.repositoryRoot, ["show", `HEAD:${renamedFrom}`, "--"]).catch(() => null);
       if (before !== null) {
         const stats = { addedLines: 0, deletedLines: 0 };
         for (const part of diffLines(before, await this.app.vault.read(file))) {
@@ -2418,6 +2419,9 @@ export class GitClient {
             ...process.env,
             GIT_OPTIONAL_LOCKS: "0",
             GIT_NO_LAZY_FETCH: "1",
+            // A note's path is a name, never a pattern: `Plan [2].md` must not match `Plan 2.md` too.
+            // Only the review inbox passes a pattern, and check-ignore refuses this setting.
+            GIT_LITERAL_PATHSPECS: args.includes("*.md") || args[0] === "check-ignore" ? "0" : "1",
             GIT_PAGER: "cat"
           }
         },
