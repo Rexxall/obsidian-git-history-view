@@ -1880,9 +1880,15 @@ export default class GitNoteHistoryPlugin extends Plugin {
     return file;
   }
 
-  async removeHistoricalSandbox(id: string): Promise<void> {
+  /** `seen` is what the user was told is in the sandbox; edits made since then are not thrown away. */
+  async removeHistoricalSandbox(id: string, seen?: HistoricalSandboxInspection): Promise<void> {
     const record = this.requireHistoricalSandbox(id);
     const inspection = await this.historicalSandboxManager.inspect(record);
+    const state = (item: HistoricalSandboxInspection): string =>
+      JSON.stringify([item.headHash ?? "", [...item.changedPaths].sort(), [...item.untrackedPaths].sort()]);
+    if (seen && inspection.availability !== "missing" && state(seen) !== state(inspection)) {
+      throw new Error(tr("沙盒里有新的改动，没有删除。列表已刷新，请看过再决定。", "The sandbox has new edits, so it was not deleted. The list was refreshed; check it before deciding."));
+    }
     if (inspection.availability !== "missing") {
       await this.historicalSandboxManager.remove(record);
     }

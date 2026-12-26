@@ -11,6 +11,7 @@ vi.mock("obsidian", () => {
 });
 
 import GitNoteHistoryPlugin from "../src/main";
+import type { HistoricalSandboxInspection } from "../src/sandbox/types";
 
 const undo = (id: string, createdAt: string) => ({ id, filePath: "Note.md", content: id, expectedCurrentContent: "x", createdAt, label: id, scope: "file" });
 
@@ -56,5 +57,31 @@ describe("plugin data changed by another device", () => {
     await instance.savePluginData();
     expect(file.data.undoStack).toHaveLength(1);
     quiet.mockRestore();
+  });
+});
+
+describe("deleting a historical sandbox", () => {
+  const seen = { availability: "ready", headHash: "a", changedPaths: [], untrackedPaths: [], hasChanges: false } as unknown as HistoricalSandboxInspection;
+  const sandbox = async (now: Partial<HistoricalSandboxInspection>) => {
+    const { instance } = await plugin({ schemaVersion: 6 });
+    const manager = { inspect: vi.fn(async () => ({ ...seen, ...now })), remove: vi.fn(async () => undefined) };
+    Object.assign(instance, { historicalSandboxes: { one: { id: "one" } }, historicalSandboxManager: manager });
+    return { instance, manager };
+  };
+
+  it("stops when notes were edited in it after the page was drawn", async () => {
+    for (const now of [{ changedPaths: ["Note.md"] }, { untrackedPaths: ["New.md"] }, { headHash: "b" }]) {
+      const { instance, manager } = await sandbox(now);
+      await expect(instance.removeHistoricalSandbox("one", seen)).rejects.toThrow();
+      expect(manager.remove).not.toHaveBeenCalled();
+      expect(instance.getHistoricalSandboxes()).toHaveLength(1);
+    }
+  });
+
+  it("deletes it when it is as shown", async () => {
+    const { instance, manager } = await sandbox({});
+    await instance.removeHistoricalSandbox("one", seen);
+    expect(manager.remove).toHaveBeenCalledOnce();
+    expect(instance.getHistoricalSandboxes()).toHaveLength(0);
   });
 });

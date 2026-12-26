@@ -377,7 +377,9 @@ export class GitHistoricalSandboxView extends ItemView {
     record: HistoricalSandboxRecord,
     inspection: HistoricalSandboxInspection
   ): void {
-    const changeWarning = inspection.hasChanges
+    const changeWarning = inspection.availability === "wrong-commit"
+      ? tr("里面有自己的提交，别处没有副本。", "It has commits of its own that exist nowhere else.")
+      : inspection.hasChanges
       ? tr(`其中有 ${inspection.changedPaths.length + inspection.untrackedPaths.length} 个未导出的文件变化。`, `It has ${inspection.changedPaths.length + inspection.untrackedPaths.length} file changes that were not exported.`)
       : tr("其中没有检测到实验改动。", "No experimental edits were found in it.");
     const forgetOnly = inspection.availability === "missing"
@@ -395,12 +397,13 @@ export class GitHistoricalSandboxView extends ItemView {
             await this.plugin.forgetHistoricalSandboxRecord(record.id);
             new Notice(tr("失效的历史沙盒记录已移除，未触碰目录。", "Stale historical sandbox record removed; the folder was not touched."));
           } else {
-            await this.plugin.removeHistoricalSandbox(record.id);
+            await this.plugin.removeHistoricalSandbox(record.id, inspection);
             new Notice(tr("历史沙盒已删除。", "Historical sandbox deleted."));
           }
           await this.refresh();
         } catch (error) {
           new Notice(error instanceof Error ? error.message : String(error), 9000);
+          await this.refresh();
         }
       },
       !forgetOnly
