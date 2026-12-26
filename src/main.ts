@@ -211,6 +211,8 @@ export default class GitNoteHistoryPlugin extends Plugin {
   private fileReviewStates: Record<string, FileReviewState> = {};
   private reviewInboxCheckpoints: Record<string, ReviewInboxCheckpoint> = {};
   private dataOperationQueue: Promise<void> = Promise.resolve();
+  /** Set while the data file belongs to a newer version of the plugin; nothing is saved over it. */
+  private newerDataError = "";
   private detailOpenGeneration = 0;
   private pendingDetailLeaf: Promise<WorkspaceLeaf> | null = null;
   private workEventOpenGeneration = 0;
@@ -2473,6 +2475,7 @@ export default class GitNoteHistoryPlugin extends Plugin {
     localSnapshots = this.localSnapshots,
     reviewAnnotations = this.reviewAnnotations
   ): PersistedPluginData {
+    if (this.newerDataError) throw new Error(this.newerDataError);
     return {
       schemaVersion: CURRENT_DATA_SCHEMA_VERSION,
       settings: this.settings,
@@ -3170,7 +3173,33 @@ export default class GitNoteHistoryPlugin extends Plugin {
     });
   }
 
+  /**
+   * Sync brought in data written on another device. Without reading it, the next save from here would
+   * write this device's older copy over it.
+   */
+  async onExternalSettingsChange(): Promise<void> {
+    await this.enqueueDataOperation(async () => {
+      const undoStack = this.undoStack;
+      try {
+        await this.readPluginData();
+      } catch (error) {
+        console.error("Git Note History could not read its data after an outside change", error);
+        return;
+      }
+      // Undo copies of restores made here may be the only copy of what a note held before.
+      const known = new Set(this.undoStack.map((snapshot) => snapshot.id));
+      this.undoStack = [...this.undoStack, ...undoStack.filter((snapshot) => !known.has(snapshot.id))]
+        .sort((left, right) => left.createdAt.localeCompare(right.createdAt));
+    });
+    this.refreshOpenViews();
+  }
+
   private async loadPluginData(): Promise<void> {
+    if (await this.readPluginData()) await this.savePluginData();
+  }
+
+  /** Reads the data file into memory; true when it was in an older format and should be saved again. */
+  private async readPluginData(): Promise<boolean> {
     const rawData: unknown = await this.loadData();
     const previousSchema = rawData && typeof rawData === "object"
       ? (rawData as { schemaVersion?: unknown }).schemaVersion
@@ -3180,9 +3209,11 @@ export default class GitNoteHistoryPlugin extends Plugin {
       && previousSchema > CURRENT_DATA_SCHEMA_VERSION
     ) {
       const message = tr(`Git Note History 数据来自更新版本（schema ${previousSchema}），v${this.manifest.version} 已停止加载以避免覆盖。`, `Git Note History data comes from a newer version (schema ${previousSchema}); v${this.manifest.version} stopped loading to avoid overwriting it.`);
+      this.newerDataError = message;
       new Notice(message, 10000);
       throw new Error(message);
     }
+    this.newerDataError = "";
     const data = migratePluginData(rawData);
     const loadedSettings = data?.settings ?? {};
     this.settings = {
@@ -3211,9 +3242,7 @@ export default class GitNoteHistoryPlugin extends Plugin {
     this.reviewAnnotations = data?.reviewAnnotations ?? {};
     this.fileReviewStates = data.fileReviewStates ?? {};
     this.reviewInboxCheckpoints = data?.reviewInboxCheckpoints ?? {};
-    if (previousSchema !== CURRENT_DATA_SCHEMA_VERSION) {
-      await this.savePluginData();
-    }
+    return previousSchema !== CURRENT_DATA_SCHEMA_VERSION;
   }
 
   private reviewStateKey(context: GitRepositoryContext): string {
