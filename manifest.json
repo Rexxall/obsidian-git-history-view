@@ -1,7 +1,7 @@
 {
   "id": "git-note-history",
   "name": "Git Note History",
-  "version": "0.15.2",
+  "version": "0.15.3",
   "minAppVersion": "1.13.0",
   "description": "Find a sentence you deleted from a note, see which commit removed it and restore just that paragraph, with undo. Compare any two versions. Reads Git only and never commits for you.",
   "author": "Rexxall",

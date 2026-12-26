@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.15.3 — 2026-12-26
+
+- Fixed: a paragraph put back could run into the paragraph after it.
+- Fixed: applying a recovery basket could write items its preview had not shown. It now stops and shows the new preview.
+- Fixed: the conflict resolver could drop text when a note had titles underlined with `=====`. If text and Git's markers cannot be told apart, it offers whole versions.
+- Fixed: after reading a conflict again, a choice could end up on a different conflict.
+- Fixed: paragraph history could pick a different paragraph and call it a 100% match. 100% now means the very same text.
+- Fixed: opening a search result could show two versions without the text you searched for.
+- Fixed: with notes edited on two devices, the content trail could name the wrong version as the one that deleted a sentence. It now also says when a merge left it out.
+
 ## 0.15.2 — 2026-12-26
 
 - **Restore gives back the version you picked,** also after swapping the sides twice, with the working copy on either side, and when you click a group of versions.
