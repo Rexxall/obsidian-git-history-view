@@ -7,6 +7,7 @@ import {
   createRecoveryPatches
 } from "../src/recovery-basket/planner";
 import { createPropertyRecoveryItem } from "../src/recovery-basket/property-patch";
+import { restorableHunks } from "../src/ui/diff-renderer";
 import {
   CURRENT_DATA_SCHEMA_VERSION,
   migratePluginData
@@ -264,5 +265,24 @@ describe("recovery basket persistence", () => {
     });
 
     expect(data.recoveryBaskets?.["Note.md"]?.items).toEqual([]);
+  });
+});
+
+describe("a change at the very start of a note", () => {
+  it.each([
+    ["a deleted title", "# Title\n\nText\n", "\nText\n"],
+    ["a title replaced by a blank line", "# Title\n## Part\n\nText\n", "\n## Part\n\nText\n"],
+    ["a first line added above blank lines", "\n\nText\n", "New\n\n\nText\n"]
+  ])("goes through the basket whole: %s", (_name, past, now) => {
+    const [target] = restorableHunks(past, now, false);
+    const basket = createRecoveryBasket("Note.md", now);
+    basket.items = [createRecoveryBasketItem({
+      filePath: "Note.md", kind: "hunk", label: "change", source: { versionKey: "v", label: "v" } as never,
+      patches: [target!.patch], previewBefore: target!.currentBlock, previewAfter: target!.historicalBlock
+    })];
+    const plan = buildRecoveryBasketPlan(basket, now);
+    expect(plan.canApply).toBe(true);
+    expect(plan.targetContent).toBe(target!.targetContent);
+    expect(plan.targetContent).toBe(past);
   });
 });

@@ -228,8 +228,9 @@ function localPatch(
     endTarget--;
   }
   // Widen to whole lines, then three more lines each way for context.
-  let from = currentText.lastIndexOf("\n", start - 1) + 1;
-  for (let k = 0; k < 3 && from > 0; k++) from = currentText.lastIndexOf("\n", from - 2) + 1;
+  // At the very start there is nothing before it: lastIndexOf would find a line break at 0 and cut the first character off.
+  let from = start === 0 ? 0 : currentText.lastIndexOf("\n", start - 1) + 1;
+  for (let k = 0; k < 3 && from > 0; k++) from = from < 2 ? 0 : currentText.lastIndexOf("\n", from - 2) + 1;
   let toCurrent = endCurrent;
   let toTarget = endTarget;
   for (let k = 0; k < 4; k++) {
