@@ -146,8 +146,8 @@ export class RestorePreviewModal extends Modal {
     // Restoring stays off until what it changes has been worked out and shown.
     void runInSlices(this.analysisSteps(), () => !this.closed).then((analysis) => {
       if (!analysis || this.closed) return;
-      progress.remove();
       this.showAnalysis(analysis.value, metrics, result);
+      progress.remove();
       checked = true;
       if (!actionInFlight) allowConfirm();
     }).catch((error: unknown) => {

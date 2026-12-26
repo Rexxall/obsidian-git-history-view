@@ -165,6 +165,17 @@ describe("restore preview of a big rewritten note", () => {
     expect(onConfirm).not.toHaveBeenCalled();
   });
 
+  it("stays off and says so when showing the changes fails half-way", async () => {
+    vi.stubGlobal("createFragment", () => Object.assign(new obsidian.FakeElement(), {
+      createEl: () => { throw new Error("cannot draw"); }
+    }));
+    const { content, confirm } = openPreview(3);
+    await allTasks();
+    await settle();
+    expect(content.textContent).toContain("cannot draw");
+    expect(confirm.buttonEl.disabled).toBe(true);
+  });
+
   it("is ready without waiting for an ordinary note, and renders the result only when opened", async () => {
     const { content, confirm } = openPreview(2);
     await settle();
