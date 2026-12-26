@@ -78,3 +78,35 @@ describe("note names that Git could read as a pattern", () => {
     expect(inbox.items.map((item) => item.path)).toEqual(["Folder/One.md"]);
   });
 });
+
+describe("restoring a deleted note", () => {
+  const mergeByHand = (): void => {
+    write("Note.md", "start\n"); save("start");
+    git("switch", "-qc", "phone");
+    write("Note.md", "from the phone\n"); save("phone");
+    git("switch", "-q", "main");
+    write("Note.md", "from the laptop\n"); save("laptop");
+    try { git("merge", "-q", "phone"); } catch { /* the conflict */ }
+    write("Note.md", "from the laptop\nfrom the phone\n"); save("both kept");
+  };
+
+  it("gives back the text the merge settled on, not one side of it", async () => {
+    mergeByHand();
+    rmSync(path.join(root, "Note.md"));
+    expect((await client.getLatestExistingContent(root, "Note.md")).content).toBe("from the laptop\nfrom the phone\n");
+    save("deleted");
+    expect((await client.getLatestExistingContent(root, "Note.md")).content).toBe("from the laptop\nfrom the phone\n");
+  });
+
+  it("finds a deleted note whose name has square brackets", async () => {
+    write("Plan [2].md", "mine\n"); save("mine");
+    rmSync(path.join(root, "Plan [2].md")); save("deleted");
+    write("Plan 2.md", "other\n"); save("other");
+    expect((await client.getLatestExistingContent(root, "Plan [2].md")).content).toBe("mine\n");
+  });
+
+  it("says so when Git never had the note", async () => {
+    write("Other.md", "x\n"); save("other");
+    await expect(client.getLatestExistingContent(root, "Never.md")).rejects.toThrow();
+  });
+});

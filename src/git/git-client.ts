@@ -1209,14 +1209,25 @@ export class GitClient {
     repositoryRoot: string,
     repositoryPath: string
   ): Promise<{ hash: string; content: string }> {
-    const hash = (await this.runGit(repositoryRoot, [
+    // Deleted but not committed: the last commit still has it, with whatever a merge settled on.
+    const head = (await this.runGit(repositoryRoot, ["rev-parse", "--verify", "--quiet", "HEAD"]).catch(() => "")).trim();
+    if (head) {
+      const content = await this.readHistoricalContentOrNull(repositoryRoot, head, repositoryPath);
+      if (content !== null) return { hash: head, content };
+    }
+    const output = await this.runGit(repositoryRoot, [
       "log",
       "-1",
-      "--diff-filter=AMR",
-      "--format=%H",
+      "--diff-filter=ADMR",
+      "--format=%H %P",
+      "--name-status",
       "--",
       repositoryPath
-    ])).trim();
+    ]);
+    const [commits = "", ...changes] = output.split("\n").filter((line) => line.trim());
+    const [commit = "", parent = ""] = commits.split(" ");
+    // The commit that deleted it: its parent has the last text. The last edit may be on one side of a merge.
+    const hash = changes[0]?.startsWith("D") ? parent : commit;
     if (!hash) throw new GitCommandError(tr("Git 中没有找到可恢复的文件版本。", "No restorable file version was found in Git."));
     const content = await this.getFileContent(repositoryRoot, hash, repositoryPath);
     return { hash, content };
