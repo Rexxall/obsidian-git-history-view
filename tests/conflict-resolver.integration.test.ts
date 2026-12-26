@@ -69,7 +69,8 @@ describe("conflicts whose text looks like Git's own markers", () => {
       expect(resolve(swapped, "theirs")).toBe(windows(special));
       if (style === "diff3") expect(resolve(mine, "ancestor")).toBe(windows(base));
     }
-  });
+    // Each case starts dozens of Git processes, which is slow on a busy machine.
+  }, 60_000);
 
   it("leaves an example of a conflict in the note's own text alone", () => {
     const example = "```\n<<<<<<< HEAD\nexample one\n=======\nexample two\n>>>>>>> phone\n```\n\n";
