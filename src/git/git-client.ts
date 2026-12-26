@@ -1268,19 +1268,20 @@ export class GitClient {
       "--",
       context.repositoryRelativePath
     ]);
-    if (!unmerged.trim()) {
+    const stages = new Set([...unmerged.matchAll(/^\d+ [0-9a-f]+ ([123])\t/gm)].map((match) => Number(match[1])));
+    if (stages.size === 0) {
       throw new GitCommandError(tr("当前笔记没有 Git 索引冲突。", "The note has no Git index conflict."));
     }
 
     const readStage = async (stage: 1 | 2 | 3): Promise<string> => {
-      try {
-        return await this.runGit(context.repositoryRoot, [
-          "show",
-          `:${stage}:${context.repositoryRelativePath}`
-        ]);
-      } catch {
-        return "";
-      }
+      // Missing means that side has no such note. A version that is there but cannot be read must stop
+      // here: shown as empty, choosing it would empty the note.
+      if (!stages.has(stage)) return "";
+      return this.runGit(context.repositoryRoot, [
+        "show",
+        `:${stage}:${context.repositoryRelativePath}`,
+        "--"
+      ]);
     };
 
     const [ancestor, ours, theirs, working] = await Promise.all([

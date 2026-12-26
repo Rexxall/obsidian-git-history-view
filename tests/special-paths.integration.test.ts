@@ -110,3 +110,31 @@ describe("restoring a deleted note", () => {
     await expect(client.getLatestExistingContent(root, "Never.md")).rejects.toThrow();
   });
 });
+
+describe("reading the versions of a conflict", () => {
+  const conflict = (): void => {
+    write("Note.md", "start\n"); save("start");
+    git("switch", "-qc", "phone");
+    write("Note.md", "from the phone\n"); save("phone");
+    git("switch", "-q", "main");
+    write("Note.md", "from the laptop\n"); save("laptop");
+    try { git("merge", "-q", "phone"); } catch { /* the conflict */ }
+  };
+
+  it("stops when a version is there but cannot be read, instead of offering an empty note", async () => {
+    conflict();
+    const blob = git("rev-parse", ":3:Note.md").trim();
+    rmSync(path.join(root, ".git", "objects", blob.slice(0, 2), blob.slice(2)), { force: true });
+    await expect(client.getConflictVersions(note("Note.md"))).rejects.toThrow();
+  });
+
+  it("still opens a conflict where one side deleted the note", async () => {
+    write("Note.md", "start\n"); save("start");
+    git("switch", "-qc", "phone");
+    rmSync(path.join(root, "Note.md")); save("deleted");
+    git("switch", "-q", "main");
+    write("Note.md", "from the laptop\n"); save("laptop");
+    try { git("merge", "-q", "phone"); } catch { /* the conflict */ }
+    expect(await client.getConflictVersions(note("Note.md"))).toMatchObject({ ancestor: "start\n", ours: "from the laptop\n", theirs: "" });
+  });
+});
