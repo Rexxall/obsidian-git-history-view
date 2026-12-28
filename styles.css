@@ -1,6 +1,6 @@
-/* Built from styles/*.css by scripts/build-styles.mjs. Edit the sources, not this file. */
+/* Built from src/styles/*.css by tools/build-styles.mjs. Edit the sources, not this file. */
 
-/* ===== styles/apple-kit.css ===== */
+/* ===== src/styles/apple-kit.css ===== */
 
 /* ==========================================================================
    Glass kit (final, 2026-10-29) — shared by the Obsidian plugins and the web apps.
@@ -345,12 +345,12 @@
 .is-mobile .ap { --ap-blur: blur(16px) saturate(160%); --ap-blur-thin: blur(10px) saturate(150%); }
 .ap-list .ap-glass, .ap-group .ap-glass { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--ap-glass-solid); }
 
-/* ===== styles/kit-pending.css ===== */
+/* ===== src/styles/kit-pending.css ===== */
 
 /*
   Four shared components the glass kit is about to gain (bottom action bar,
   hover row actions, capsule picker, disclosure row). Written here with the
-  kit's own tokens until styles/apple-kit.css ships them; then this file goes.
+  kit's own tokens until src/styles/apple-kit.css ships them; then this file goes.
 */
 
 /* Bottom action bar: glass, sticks to the bottom of a scrolling view. */
@@ -498,7 +498,7 @@
   }
 }
 
-/* ===== styles/core.css ===== */
+/* ===== src/styles/core.css ===== */
 
 /*
   Git Note History — core stylesheet (0.9).
@@ -506,7 +506,7 @@
   Covers the four everyday surfaces: the history sidebar, the compare view,
   the restore modals and the settings tab. Every colour, radius and spacing
   comes from Obsidian's own variables through the --gnh-* tokens below, so the
-  plugin follows the user's theme in light and dark. styles/paper.css swaps
+  plugin follows the user's theme in light and dark. src/styles/paper.css swaps
   the same tokens for the optional paper-and-ink look. No importance overrides:
   the full-row activation button is an invisible overlay, so themes cannot
   paint it.
@@ -3713,7 +3713,7 @@ button.git-note-history-icon-button {
   :root :is(.git-note-history-settings, .gnh-modal):is(.git-note-history-settings, .gnh-modal).ap.ap.ap .checkbox-container.checkbox-container.checkbox-container::after { transition: none; }
 }
 
-/* ===== styles/lab.css ===== */
+/* ===== src/styles/lab.css ===== */
 
 /* Lab views: knowledge trace, work events, review inbox, provenance, recovery basket, history health, conflict resolver, sandbox, history sources, graph time machine. Kept from the pre-0.9 stylesheet; migrates to the core tokens view by view. */
 
@@ -9040,12 +9040,12 @@ button.git-note-history-graph-machine-relation:hover {
   }
 }
 
-/* ===== styles/glass.css ===== */
+/* ===== src/styles/glass.css ===== */
 
 /*
   Git Note History — glass layer (0.10).
 
-  Applies the shared glass kit (styles/apple-kit.css) to the plugin's own
+  Applies the shared glass kit (src/styles/apple-kit.css) to the plugin's own
   surfaces. Two layers, as the kit asks: the timeline, cards and diffs are solid
   content; only the bars that content scrolls under (sidebar header, compare
   toolbar) and the modals are glass. Colours, radii and type come from the
@@ -9654,7 +9654,7 @@ button.git-note-history-graph-machine-relation:hover {
   background: color-mix(in srgb, var(--ap-accent) 18%, transparent);
 }
 
-/* ===== styles/ap-signature.css ===== */
+/* ===== src/styles/ap-signature.css ===== */
 
 /* ==========================================================================
    Signature layer, shared by the plugins (same file in every repo).

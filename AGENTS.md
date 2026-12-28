@@ -1,18 +1,20 @@
 # AGENTS.md
 
-Constraints for anyone changing this repository, coding agents included. Setup and commands are in [CONTRIBUTING.md](CONTRIBUTING.md), the release flow in [RELEASING.md](RELEASING.md). This page lists what the code does not tell you on its own.
+Constraints for anyone changing this repository, coding agents included. Setup and commands are in [CONTRIBUTING.md](.github/CONTRIBUTING.md), the release flow in [RELEASING.md](docs/RELEASING.md). This page lists what the code does not tell you on its own.
+
+Keep the repository root to what a visitor or a tool needs there: source in `src/`, tests in `tests/`, scripts and tool configuration in `tools/`, documents in `docs/`.
 
 ## A change is done when
 
-- `npm run lint`, `npm test`, `node scripts/docs-sync.mjs --check` and `npm run build` all exit 0. These are the CI steps. Git must be installed: the integration tests create throwaway repositories.
+- `npm run lint`, `npm test`, `node tools/docs-sync.mjs --check` and `npm run build` all exit 0. These are the CI steps. Git must be installed: the integration tests create throwaway repositories.
 - `git diff --exit-code -- styles.css` is clean afterwards. CI fails when the committed `styles.css` differs from the build.
 
 ## Generated files
 
-- `styles.css` is built from `styles/*.css` by `scripts/build-styles.mjs` (`npm run styles`; `npm test` runs it first). Edit the sources and commit the rebuilt `styles.css` with them.
-- `styles/ap-signature.css` is the same file in several plugins. Do not edit it here.
+- `styles.css` is built from `src/styles/*.css` by `tools/build-styles.mjs` (`npm run styles`; `npm test` runs it first). Edit the sources and commit the rebuilt `styles.css` with them.
+- `src/styles/ap-signature.css` is the same file in several plugins. Do not edit it here.
 - `main.js` and `dist/` are build output and are ignored by Git.
-- README text between `<!-- DOCS-SYNC:START key -->` and `<!-- DOCS-SYNC:END -->` comes from `manifest.json`. Run `node scripts/docs-sync.mjs` instead of editing it.
+- README text between `<!-- DOCS-SYNC:START key -->` and `<!-- DOCS-SYNC:END -->` comes from `manifest.json`. Run `node tools/docs-sync.mjs` instead of editing it.
 
 ## Git and the network
 

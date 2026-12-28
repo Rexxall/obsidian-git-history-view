@@ -18,7 +18,7 @@ const digest = (path) => createHash("sha256").update(readFileSync(path)).digest(
 
 if (!existsSync(configPath)) {
   throw new Error(
-    `Missing ${configPath}. Copy .local-install-targets.example.json and add local vault plugin directories.`,
+    `Missing ${configPath}. Copy tools/local-install-targets.example.json and add local vault plugin directories.`,
   );
 }
 

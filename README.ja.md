@@ -137,7 +137,7 @@ npm run check          # 型チェック、ビルド、公式ルールの lint�
 npm run package:release
 ```
 
-TypeScript と esbuild を使い、Vitest でテストし、公式の `eslint-plugin-obsidianmd` ルールで検査します。チェック方法と問題の報告は [CONTRIBUTING.md](CONTRIBUTING.md)、リリースの確認項目は [RELEASING.md](RELEASING.md)、変更履歴は [CHANGELOG.md](CHANGELOG.md) を参照してください。
+TypeScript と esbuild を使い、Vitest でテストし、公式の `eslint-plugin-obsidianmd` ルールで検査します。チェック方法と問題の報告は [CONTRIBUTING.md](.github/CONTRIBUTING.md)、リリースの確認項目は [RELEASING.md](docs/RELEASING.md)、変更履歴は [CHANGELOG.md](CHANGELOG.md) を参照してください。
 
 0.12.1 以降の配布ファイルには GitHub のビルド証明が付いています。`gh attestation verify main.js -R Rexxall/obsidian-git-history-view` で検証できます。
 

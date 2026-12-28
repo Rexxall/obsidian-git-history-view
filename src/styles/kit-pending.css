@@ -1,7 +1,7 @@
 /*
   Four shared components the glass kit is about to gain (bottom action bar,
   hover row actions, capsule picker, disclosure row). Written here with the
-  kit's own tokens until styles/apple-kit.css ships them; then this file goes.
+  kit's own tokens until src/styles/apple-kit.css ships them; then this file goes.
 */
 
 /* Bottom action bar: glass, sticks to the bottom of a scrolling view. */

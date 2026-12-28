@@ -1,16 +1,19 @@
+import { resolve } from "node:path";
 import { defineConfig } from "eslint/config";
 import obsidianmd from "eslint-plugin-obsidianmd";
 import tseslint from "typescript-eslint";
 
+const root = resolve(import.meta.dirname, "..");
+
 export default defineConfig([
-  { ignores: ["main.js", "dist/**", "node_modules/**", "scripts/**", "tests/**", "styles/**", "*.mjs", "vitest.config.ts"] },
+  { ignores: ["main.js", "dist/**", "node_modules/**", "tools/**", "tests/**", "src/styles/**", "*.mjs"] },
   ...obsidianmd.configs.recommended,
   {
     files: ["src/**/*.ts"],
     languageOptions: {
       parserOptions: {
         projectService: true,
-        tsconfigRootDir: import.meta.dirname,
+        tsconfigRootDir: root,
       },
     },
   },

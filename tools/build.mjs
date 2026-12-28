@@ -1,5 +1,5 @@
 import esbuild from "esbuild";
-import { buildStyles } from "./scripts/build-styles.mjs";
+import { buildStyles } from "./build-styles.mjs";
 
 const production = process.argv[2] === "production";
 

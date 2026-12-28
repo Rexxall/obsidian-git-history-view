@@ -4,7 +4,7 @@
   Covers the four everyday surfaces: the history sidebar, the compare view,
   the restore modals and the settings tab. Every colour, radius and spacing
   comes from Obsidian's own variables through the --gnh-* tokens below, so the
-  plugin follows the user's theme in light and dark. styles/paper.css swaps
+  plugin follows the user's theme in light and dark. src/styles/paper.css swaps
   the same tokens for the optional paper-and-ink look. No importance overrides:
   the full-row activation button is an invisible overlay, so themes cannot
   paint it.

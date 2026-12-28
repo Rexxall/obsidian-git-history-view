@@ -6,12 +6,12 @@
 
 第二轮竞品研究、交互架构、完整新创意池和验收目标见：
 
-- [Git Note History 交互研究与第二轮头脑风暴](docs/UX_RESEARCH_BRAINSTORM_2026-07-21.md)
-- [Git Note History 第三轮产品头脑风暴](docs/PRODUCT_BRAINSTORM_2026-07-29.md)
-- [Git Note History 第四轮产品头脑风暴](docs/PRODUCT_BRAINSTORM_ROUND4_2026-07-29.md)
-- [Git Note History 第五轮产品头脑风暴](docs/PRODUCT_BRAINSTORM_ROUND5_2026-07-29.md)
-- [Git Note History 第六轮产品头脑风暴](docs/PRODUCT_BRAINSTORM_ROUND6_2026-07-30.md)
-- [知识版二分追踪设计](docs/KNOWLEDGE_TRACE_DESIGN_2026-07-30.md)
+- [Git Note History 交互研究与第二轮头脑风暴](UX_RESEARCH_BRAINSTORM_2026-07-21.md)
+- [Git Note History 第三轮产品头脑风暴](PRODUCT_BRAINSTORM_2026-07-29.md)
+- [Git Note History 第四轮产品头脑风暴](PRODUCT_BRAINSTORM_ROUND4_2026-07-29.md)
+- [Git Note History 第五轮产品头脑风暴](PRODUCT_BRAINSTORM_ROUND5_2026-07-29.md)
+- [Git Note History 第六轮产品头脑风暴](PRODUCT_BRAINSTORM_ROUND6_2026-07-30.md)
+- [知识版二分追踪设计](KNOWLEDGE_TRACE_DESIGN_2026-07-30.md)
 
 ## 第六轮候选方向台账
 

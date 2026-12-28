@@ -4,14 +4,14 @@
 npm ci
 npm run build          # type-check, then src/ -> main.js
 npm run lint           # Obsidian's lint rules on src/, stylelint on the CSS
-npm test               # builds styles.css from styles/, then runs Vitest
+npm test               # builds styles.css from src/styles/, then runs Vitest
 npm run check          # build, lint and tests together
 npm run release:check  # check, release zip and a byte check of the build
 ```
 
-[AGENTS.md](AGENTS.md) lists the constraints a change must keep (read-only Git, writes, startup, interface).
+[AGENTS.md](../AGENTS.md) lists the constraints a change must keep (read-only Git, writes, startup, interface).
 
-The integration tests create throwaway Git repositories, so Git must be installed. `styles.css` is generated: edit `styles/` and commit the rebuilt file with it. Versions are in [CHANGELOG.md](CHANGELOG.md); the release checklist is in [RELEASING.md](RELEASING.md).
+The integration tests create throwaway Git repositories, so Git must be installed. `styles.css` is generated: edit `src/styles/` and commit the rebuilt file with it. Versions are in [CHANGELOG.md](../CHANGELOG.md); the release checklist is in [RELEASING.md](../docs/RELEASING.md).
 
 The README promises that the plugin only reads Git and never touches the network (*Safety and privacy*). Open an issue first for any change that would alter that, and update the *What the plugin touches* table in both READMEs when a change adds a new kind of access.
 

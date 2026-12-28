@@ -25,8 +25,8 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm test
-      - run: node scripts/docs-sync.mjs --check
+      - run: node tools/docs-sync.mjs --check
       - run: npm run build
-      # styles.css is built from styles/ and committed; it must match the sources.
+      # styles.css is built from src/styles/ and committed; it must match the sources.
       - name: Check committed build output
         run: git diff --exit-code -- styles.css

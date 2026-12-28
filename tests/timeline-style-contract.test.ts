@@ -2,8 +2,8 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 const styles = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
-const core = readFileSync(new URL("../styles/core.css", import.meta.url), "utf8");
-const glass = readFileSync(new URL("../styles/glass.css", import.meta.url), "utf8");
+const core = readFileSync(new URL("../src/styles/core.css", import.meta.url), "utf8");
+const glass = readFileSync(new URL("../src/styles/glass.css", import.meta.url), "utf8");
 
 function rule(selector: string): string {
   const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

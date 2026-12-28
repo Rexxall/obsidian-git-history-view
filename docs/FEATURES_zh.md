@@ -174,9 +174,9 @@ npm run check
 
 项目文档：
 
-- [产品路线图](../ROADMAP.md)
+- [产品路线图](ROADMAP.md)
 - [交互研究与头脑风暴](UX_RESEARCH_BRAINSTORM_2026-07-21.md)
-- [发布流程](../RELEASING.md)
+- [发布流程](RELEASING.md)
 
 仓库结构：
 
@@ -190,7 +190,7 @@ dist/       本地安装包输出，不提交到 Git
 
 ### 同步到本地 Vault
 
-复制 `.local-install-targets.example.json` 为 `.local-install-targets.json`，填写需要同步的 Obsidian 插件目录。真实路径文件已被 Git 忽略。
+复制 `tools/local-install-targets.example.json` 为 `.local-install-targets.json`，填写需要同步的 Obsidian 插件目录。真实路径文件已被 Git 忽略。
 
 ```bash
 npm run release:local

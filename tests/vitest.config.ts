@@ -8,7 +8,7 @@ export default defineConfig({
   },
   resolve: {
     alias: {
-      obsidian: fileURLToPath(new URL("./tests/obsidian-runtime.ts", import.meta.url))
+      obsidian: fileURLToPath(new URL("./obsidian-runtime.ts", import.meta.url))
     }
   }
 });

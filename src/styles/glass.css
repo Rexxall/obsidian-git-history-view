@@ -1,7 +1,7 @@
 /*
   Git Note History — glass layer (0.10).
 
-  Applies the shared glass kit (styles/apple-kit.css) to the plugin's own
+  Applies the shared glass kit (src/styles/apple-kit.css) to the plugin's own
   surfaces. Two layers, as the kit asks: the timeline, cards and diffs are solid
   content; only the bars that content scrolls under (sidebar header, compare
   toolbar) and the modals are glass. Colours, radii and type come from the
