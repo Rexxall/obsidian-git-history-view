@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.15.4 — 2026-12-30
+
+- Fixed: restoring a deleted note could give back one side of a merge. It now gives back the last text the note had.
+- Fixed: a conflict version that could not be read was shown as an empty note. It now stops.
+- Fixed: note names with square brackets were read as Git patterns, so versions of other notes could be listed.
+- Fixed: plugin data that is half written or cannot be read is never overwritten, and records from two devices are kept when it syncs.
+- Fixed: a historical sandbox edited after the page was drawn is no longer deleted.
+- Fixed: a change at the very start of a note lost its first character.
+- Improved: comparing or restoring a big rewritten note no longer freezes the window, and a restore preview that fails says why.
+- Fixed: long note names stay inside the path history card.
+
 ## 0.15.3 — 2026-12-26
 
 - Fixed: a paragraph put back could run into the paragraph after it.
